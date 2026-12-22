@@ -3,7 +3,7 @@ import { X, Plus, Minus, ArrowRight, Sparkles, Clock, Droplets } from 'lucide-re
 import { StorefrontProduct } from '../../types/storefront';
 import { getEnrichedMeta } from '../../utils/fragranceCopy';
 import { ProductVisual } from './ProductVisual';
-import { MistButton } from './MistButton';
+import PerfumeButton from './PerfumeButton';
 
 interface ProductQuickViewModalProps {
   product: StorefrontProduct | null;
@@ -159,39 +159,41 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
               })}
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <div className="inline-flex items-center rounded-xl border border-[#590d22]/15 dark:border-[#ffccd5]/15 bg-white dark:bg-[#220b13]">
+            <div className="flex items-end gap-2.5">
+              <div className="inline-flex items-center h-[52px] rounded-xl border border-[#590d22]/15 dark:border-[#ffccd5]/15 bg-white dark:bg-[#220b13]">
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   aria-label="Decrease quantity"
-                  className="p-3 hover:text-[#a4133c] cursor-pointer"
+                  className="p-2.5 sm:p-3 hover:text-[#a4133c] cursor-pointer"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <span className="w-8 text-center font-mono tabular-nums text-xs">{quantity}</span>
+                <span className="w-7 sm:w-8 text-center font-mono tabular-nums text-xs">{quantity}</span>
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.min(Math.max(1, maxStock), q + 1))}
                   aria-label="Increase quantity"
-                  className="p-3 hover:text-[#a4133c] cursor-pointer"
+                  className="p-2.5 sm:p-3 hover:text-[#a4133c] cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <MistButton
-                variant="primary"
+              <PerfumeButton
                 disabled={!inStock}
+                label={inStock ? `Add · Rs. ${(activeSize.price * quantity).toLocaleString()}` : 'Out of Stock'}
+                ariaLabel={
+                  inStock
+                    ? `Add ${product.name} ${activeSize.label} to bag`
+                    : `${product.name} ${activeSize.label} is out of stock`
+                }
                 onClick={() => {
+                  if (!inStock) return;
                   onAddToCart(product, activeSize.ml, quantity);
                   onClose();
                 }}
-                className="flex-1 rounded-xl py-3.5 text-[11px] font-semibold uppercase tracking-[0.18em]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add · Rs. {(activeSize.price * quantity).toLocaleString()}</span>
-              </MistButton>
+              />
             </div>
 
             <button

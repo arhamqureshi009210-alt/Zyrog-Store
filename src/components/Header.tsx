@@ -13,6 +13,7 @@ import {
   Globe,
   Palette,
   ExternalLink,
+  BarChart3,
 } from 'lucide-react';
 import { BusinessSettings } from '../types/pos';
 import { AuthUser } from '../api/auth';
@@ -23,6 +24,7 @@ export type ActiveTab =
   | 'pos'
   | 'online-orders'
   | 'dashboard'
+  | 'reports'
   | 'inventory'
   | 'catalog'
   | 'website-editor'
@@ -166,6 +168,14 @@ export const Header: React.FC<HeaderProps> = ({
 
           {isAdmin && (
             <>
+              <button
+                type="button"
+                onClick={() => onSelectTab('reports')}
+                className={tabClass(activeTab === 'reports')}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Reports</span>
+              </button>
               <button
                 type="button"
                 onClick={() => onSelectTab('catalog')}

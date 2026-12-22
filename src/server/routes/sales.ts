@@ -1,8 +1,24 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../db/prisma';
 import { authenticateUser, requireStaffOrAdmin, recordAuditLog } from '../middleware/auth';
+import { createDistributedRateLimiter } from '../middleware/rateLimit';
+import { isValidPhone, sanitizeMultilineText, sanitizeText } from '../utils/validation';
 
 export const salesRouter = Router();
+
+const receiptVerifyRateLimiter = createDistributedRateLimiter({
+  bucket: 'receipt-verify',
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 30,
+  message: 'Too many receipt verification attempts. Please wait a few minutes.',
+});
+
+const receiptClaimRateLimiter = createDistributedRateLimiter({
+  bucket: 'receipt-claim',
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 6,
+  message: 'Too many claim submissions. Please wait 15 minutes before submitting another.',
+});
 
 function roundMoney(val: number): number {
   return Math.round((val + Number.EPSILON) * 100) / 100;
@@ -454,7 +470,7 @@ salesRouter.patch('/claims/:id', authenticateUser, requireStaffOrAdmin, async (r
 });
 
 // GET /api/sales/verify/:code - Public non-PII receipt verification for QR scan (/sale/:code)
-salesRouter.get('/verify/:code', async (req: Request, res: Response) => {
+salesRouter.get('/verify/:code', receiptVerifyRateLimiter, async (req: Request, res: Response) => {
   try {
     const code = String(req.params.code || '').trim();
     const matched = await findRecordByCode(code);
@@ -541,9 +557,9 @@ salesRouter.get('/verify/:code', async (req: Request, res: Response) => {
 });
 
 // POST /api/sales/verify/:code/claim - Public 7-day return / exchange / complaint request
-salesRouter.post('/verify/:code/claim', async (req: Request, res: Response) => {
+salesRouter.post('/verify/:code/claim', receiptClaimRateLimiter, async (req: Request, res: Response) => {
   try {
-    const code = String(req.params.code || '').trim();
+    const code = sanitizeText(req.params.code, 40);
     const matched = await findRecordByCode(code);
     if (!matched) {
       return res.status(404).json({ success: false, message: 'Verified receipt not found.' });
@@ -559,11 +575,11 @@ salesRouter.post('/verify/:code/claim', async (req: Request, res: Response) => {
       });
     }
 
-    const rawType = String(req.body?.type || '').toLowerCase().trim();
+    const rawType = sanitizeText(req.body?.type, 20).toLowerCase();
     const type = ['return', 'exchange', 'complaint'].includes(rawType) ? rawType : null;
-    const reason = String(req.body?.reason || '').trim().slice(0, 140);
-    const message = String(req.body?.message || '').trim().slice(0, 1000);
-    const contactPhone = String(req.body?.contactPhone || '').trim().slice(0, 32);
+    const reason = sanitizeText(req.body?.reason, 140);
+    const message = sanitizeMultilineText(req.body?.message, 1000);
+    const contactPhone = sanitizeText(req.body?.contactPhone, 32);
 
     if (!type) {
       return res.status(400).json({ success: false, message: 'Please choose Return, Exchange, or Complaint.' });
@@ -574,8 +590,8 @@ salesRouter.post('/verify/:code/claim', async (req: Request, res: Response) => {
     if (!message || message.length < 10) {
       return res.status(400).json({ success: false, message: 'Please describe your issue in at least 10 characters.' });
     }
-    if (!contactPhone || contactPhone.replace(/\D/g, '').length < 7) {
-      return res.status(400).json({ success: false, message: 'Please enter a valid contact phone number.' });
+    if (!isValidPhone(contactPhone)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid contact phone number (e.g. 03XX XXXXXXX).' });
     }
 
     const existingCount = await prisma.saleClaim.count();

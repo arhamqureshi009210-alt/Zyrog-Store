@@ -10,6 +10,8 @@ import {
   requireAdmin, 
   recordAuditLog 
 } from '../middleware/auth';
+import { createDistributedRateLimiter } from '../middleware/rateLimit';
+import { isValidEmail, sanitizeText } from '../utils/validation';
 
 function getFirebaseAppletApiKey(): string | null {
   try {
@@ -25,6 +27,13 @@ function getFirebaseAppletApiKey(): string | null {
 }
 
 export const authRouter = Router();
+
+const authRateLimiter = createDistributedRateLimiter({
+  bucket: 'auth',
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 15,
+  message: 'Too many authentication attempts. Please wait 15 minutes before trying again.',
+});
 
 /**
  * GET /api/auth/status
@@ -59,7 +68,7 @@ authRouter.get('/status', async (_req: Request, res: Response) => {
  * Rejects immediately if an Admin account already exists.
  * Fields: Full Name, Email, Password, Confirm Password
  */
-authRouter.post('/setup-initial-admin', async (req: Request, res: Response) => {
+authRouter.post('/setup-initial-admin', authRateLimiter, async (req: Request, res: Response) => {
   try {
     const existingAdmin = await prisma.user.findFirst({
       where: { role: 'ADMIN' },
@@ -184,7 +193,7 @@ authRouter.post('/setup-initial-admin', async (req: Request, res: Response) => {
  * Standard authentication for Admin and Staff users.
  * Fields: Email (or Username), Password
  */
-authRouter.post('/login', async (req: Request, res: Response) => {
+authRouter.post('/login', authRateLimiter, async (req: Request, res: Response) => {
   try {
     const rawIdentifier = req.body?.email || req.body?.usernameOrEmail || req.body?.username || req.body?.identifier;
     const password = req.body?.password;
@@ -293,7 +302,7 @@ authRouter.post('/login', async (req: Request, res: Response) => {
  * Verifies Google Firebase ID Token against Firebase Identity Toolkit and strictly allows
  * ONLY active Admin or Staff accounts registered in the POS database.
  */
-authRouter.post('/google', async (req: Request, res: Response) => {
+authRouter.post('/google', authRateLimiter, async (req: Request, res: Response) => {
   try {
     const idToken = String(req.body?.idToken || '').trim();
     if (!idToken) {
@@ -432,22 +441,22 @@ authRouter.post('/google', async (req: Request, res: Response) => {
  * POST /api/auth/register-customer
  * Public storefront registration strictly creating CUSTOMER accounts (never ADMIN/STAFF).
  */
-authRouter.post('/register-customer', async (req: Request, res: Response) => {
+authRouter.post('/register-customer', authRateLimiter, async (req: Request, res: Response) => {
   try {
-    const fullName = String(req.body?.fullName || req.body?.name || '').trim();
-    const email = String(req.body?.email || '').trim().toLowerCase();
-    const password = String(req.body?.password || '');
+    const fullName = sanitizeText(req.body?.fullName || req.body?.name, 120);
+    const email = sanitizeText(req.body?.email, 160).toLowerCase();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-    if (!fullName || !email || !email.includes('@')) {
+    if (!fullName || !isValidEmail(email)) {
       return res.status(400).json({
         success: false,
         message: 'Full name and a valid email address are required.',
       });
     }
-    if (password.length < 8) {
+    if (password.length < 8 || password.length > 128) {
       return res.status(400).json({
         success: false,
-        message: 'Password must be at least 8 characters long.',
+        message: 'Password must be between 8 and 128 characters long.',
       });
     }
 
@@ -516,7 +525,7 @@ authRouter.post('/register-customer', async (req: Request, res: Response) => {
  * - If email is registered as ADMIN or STAFF, logs them in with that existing role.
  * - Otherwise, creates/uses a CUSTOMER account (never grants STAFF or ADMIN!).
  */
-authRouter.post('/google-customer', async (req: Request, res: Response) => {
+authRouter.post('/google-customer', authRateLimiter, async (req: Request, res: Response) => {
   try {
     const idToken = String(req.body?.idToken || '').trim();
     if (!idToken) {

@@ -21,20 +21,84 @@ import { backupRouter } from './routes/backup';
 import { suppliersRouter } from './routes/suppliers';
 import { onlineOrdersRouter } from './routes/onlineOrders';
 import { storefrontRouter } from './routes/storefront';
+import { seoRouter } from './routes/seo';
+import { discountsRouter, reviewsRouter, restockRouter } from './routes/customerFeatures';
 
 export const app = express();
 
-// 1. Request Parsers & CORS
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Trust proxy headers for accurate client IPs behind load balancers / Cloud Run / Vercel
+app.set('trust proxy', 1);
+
+function getAllowedOriginsSet(): Set<string> {
+  const origins = new Set<string>();
+  const envOrigins = String(process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  for (const o of envOrigins) origins.add(o);
+
+  if (process.env.APP_URL) {
+    origins.add(process.env.APP_URL.trim().replace(/\/+$/, ''));
+  }
+  if (process.env.SHARED_APP_URL) {
+    origins.add(process.env.SHARED_APP_URL.trim().replace(/\/+$/, ''));
+  }
+
+  if (process.env.NODE_ENV !== 'production') {
+    origins.add('http://localhost:3000');
+    origins.add('http://127.0.0.1:3000');
+  }
+  return origins;
+}
+
+// 1. Strict Domain CORS Middleware + Request Parsers
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const origin = req.headers.origin;
+  if (!origin) {
+    return next();
+  }
+
+  const normalizedOrigin = origin.replace(/\/+$/, '');
+  const allowedOrigins = getAllowedOriginsSet();
+
+  const forwardedHost = req.headers['x-forwarded-host'] || req.get('host');
+  const hostVal = Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost;
+  const protoHeader = req.headers['x-forwarded-proto'];
+  const proto = typeof protoHeader === 'string' ? protoHeader.split(',')[0].trim() : req.protocol;
+  const sameOriginCandidate = hostVal ? `${proto}://${hostVal}`.replace(/\/+$/, '') : '';
+  const isSameHost =
+    sameOriginCandidate === normalizedOrigin ||
+    (hostVal && normalizedOrigin === `https://${hostVal}`) ||
+    (hostVal && normalizedOrigin === `http://${hostVal}`);
+
+  if (isSameHost || allowedOrigins.has(normalizedOrigin)) {
+    return cors({
+      origin: origin,
+      credentials: true,
+      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+    })(req, res, next);
+  }
+
+  return res.status(403).json({
+    success: false,
+    code: 'CORS_ORIGIN_NOT_ALLOWED',
+    message: 'Cross-origin request blocked by ZYROG domain security policy.',
+  });
+});
+
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // Connect and sync database if empty
 prisma.$connect()
   .then(() => seedDatabaseIfEmpty())
   .catch((e: any) => console.warn('[DB Init Notice]:', e));
 
-// 2. Health check endpoint
+// 2. Search Console, Dynamic Sitemaps & Robots (mounted ahead of SPA static handler)
+app.use('/', seoRouter);
+
+// 3. Health check endpoint
 app.get('/api/health', async (_req: Request, res: Response) => {
   res.json({
     success: isFirestoreConfigured,
@@ -44,11 +108,11 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     timestamp: new Date().toISOString(),
     message: isFirestoreConfigured
       ? 'Firebase Firestore is active as the sole persistent database.'
-      : 'Firebase Firestore credentials not configured. Please set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY in your server environment.',
+      : 'Firebase Firestore credentials not configured.',
   });
 });
 
-// 3. API Routes
+// 4. API Routes
 app.use('/api/auth', authRouter);
 app.use('/api/fragrances', fragrancesRouter);
 app.use('/api/customers', customersRouter);
@@ -62,8 +126,11 @@ app.use('/api/expenses', expensesRouter);
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/settings', settingsRouter);
 app.use('/api/backup', backupRouter);
+app.use('/api/discounts', discountsRouter);
+app.use('/api/reviews', reviewsRouter);
+app.use('/api/restock-alerts', restockRouter);
 
-// 4. API 404 Catch-All Handler (JSON for unmatched /api routes)
+// 5. API 404 Catch-All Handler (JSON for unmatched /api routes)
 app.all(['/api', '/api/*'], (req: Request, res: Response) => {
   res.status(404).json({
     success: false,
@@ -72,7 +139,7 @@ app.all(['/api', '/api/*'], (req: Request, res: Response) => {
   });
 });
 
-// 5. Express Global Error Handling Middleware
+// 6. Express Global Error Handling Middleware
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   console.error('[API Server Error]:', err);
   res.status(err.status || 500).json({

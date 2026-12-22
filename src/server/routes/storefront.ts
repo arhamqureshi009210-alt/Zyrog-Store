@@ -208,6 +208,7 @@ storefrontRouter.patch('/config', authenticateUser, requireAdmin, async (req: Re
       'instagramHandle',
       'shippingFeePkr',
       'freeShippingThresholdPkr',
+      'giftWrapFeePkr',
       'codEnabled',
       'bankTransferEnabled',
       'bankTransferDetails',
@@ -218,7 +219,7 @@ storefrontRouter.patch('/config', authenticateUser, requireAdmin, async (req: Re
     const updated: WebsiteConfig = { ...current };
     for (const key of allowedFields) {
       if (body[key] !== undefined) {
-        if (key === 'shippingFeePkr' || key === 'freeShippingThresholdPkr') {
+        if (key === 'shippingFeePkr' || key === 'freeShippingThresholdPkr' || key === 'giftWrapFeePkr') {
           (updated as any)[key] = Math.max(0, Number(body[key]) || 0);
         } else if (key === 'announcementEnabled' || key === 'codEnabled' || key === 'bankTransferEnabled') {
           (updated as any)[key] = Boolean(body[key]);

@@ -34,6 +34,12 @@ export interface DatabaseSchema {
   onlineOrders: any[];
   storefrontProducts: any[];
   saleClaims: any[];
+  backups: any[];
+  rateLimits: any[];
+  discountCodes: any[];
+  reviews: any[];
+  restockAlerts: any[];
+  stockAlertAcks: any[];
 }
 
 function getInitialDatabase(): DatabaseSchema {
@@ -110,6 +116,12 @@ function getInitialDatabase(): DatabaseSchema {
       updatedAt: new Date().toISOString(),
     })),
     saleClaims: [],
+    backups: [],
+    rateLimits: [],
+    discountCodes: [],
+    reviews: [],
+    restockAlerts: [],
+    stockAlertAcks: [],
   };
 }
 
@@ -145,6 +157,12 @@ class LocalDatabase {
           onlineOrders: parsed.onlineOrders || [],
           storefrontProducts: parsed.storefrontProducts || initial.storefrontProducts,
           saleClaims: parsed.saleClaims || [],
+          backups: parsed.backups || [],
+          rateLimits: parsed.rateLimits || [],
+          discountCodes: parsed.discountCodes || [],
+          reviews: parsed.reviews || [],
+          restockAlerts: parsed.restockAlerts || [],
+          stockAlertAcks: parsed.stockAlertAcks || [],
         };
       }
     } catch (e) {
@@ -195,6 +213,12 @@ class LocalDatabase {
       onlineOrders: Array.isArray(newData.onlineOrders) ? newData.onlineOrders : [],
       storefrontProducts: Array.isArray(newData.storefrontProducts) ? newData.storefrontProducts : [],
       saleClaims: Array.isArray(newData.saleClaims) ? newData.saleClaims : [],
+      backups: Array.isArray(newData.backups) ? newData.backups : [],
+      rateLimits: Array.isArray(newData.rateLimits) ? newData.rateLimits : [],
+      discountCodes: Array.isArray(newData.discountCodes) ? newData.discountCodes : [],
+      reviews: Array.isArray(newData.reviews) ? newData.reviews : [],
+      restockAlerts: Array.isArray(newData.restockAlerts) ? newData.restockAlerts : [],
+      stockAlertAcks: Array.isArray(newData.stockAlertAcks) ? newData.stockAlertAcks : [],
     };
     this.persistSync(this.data);
   }

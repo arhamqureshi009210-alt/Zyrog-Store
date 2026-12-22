@@ -11,8 +11,8 @@ export const onlineOrdersApi = {
     });
   },
 
-  trackOrder: async (orderNumber: string, phoneLast4?: string): Promise<any> => {
-    const q = phoneLast4 ? `?phone=${encodeURIComponent(phoneLast4)}` : '';
+  trackOrder: async (orderNumber: string, phone?: string): Promise<any> => {
+    const q = phone ? `?phone=${encodeURIComponent(phone)}` : '';
     return apiClient<any>(`/online-orders/track/${encodeURIComponent(orderNumber)}${q}`);
   },
 

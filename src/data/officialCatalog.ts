@@ -41,6 +41,7 @@ export const DEFAULT_WEBSITE_CONFIG: WebsiteConfig = {
   instagramHandle: '@zyrogfragrance',
   shippingFeePkr: 250,
   freeShippingThresholdPkr: 4000,
+  giftWrapFeePkr: 150,
   codEnabled: true,
   bankTransferEnabled: true,
   bankTransferDetails: 'Account Title: ZYROG FRAGRANCE · IBAN shared upon order confirmation.',

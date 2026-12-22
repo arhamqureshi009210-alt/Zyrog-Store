@@ -83,6 +83,135 @@ inventoryRouter.get('/transactions', authenticateUser, requireStaffOrAdmin, asyn
   }
 });
 
+// GET /api/inventory/alerts - Deduped low-stock alerts (suppresses acknowledged alerts until stock drops further or recovers above threshold)
+inventoryRouter.get('/alerts', authenticateUser, requireStaffOrAdmin, async (_req: Request, res: Response) => {
+  try {
+    const [fragrances, bottles, acks] = await Promise.all([
+      prisma.fragrance.findMany(),
+      prisma.bottle.findMany(),
+      prisma.stockAlertAck.findMany(),
+    ]);
+
+    const ackMap = new Map<string, any>();
+    for (const a of acks || []) {
+      ackMap.set(`${a.itemType}:${a.itemId}`, a);
+    }
+
+    const alerts: any[] = [];
+
+    for (const f of fragrances || []) {
+      if (f.isActive === false) continue;
+      const stock = Number(f.stockMl) || 0;
+      const threshold = Number(f.minStockAlertMl) || 0;
+      const key = `fragrance:${f.id}`;
+      const ack = ackMap.get(key);
+
+      if (stock > threshold) {
+        if (ack) {
+          await prisma.stockAlertAck.delete({ where: { id: ack.id } }).catch(() => {});
+        }
+        continue;
+      }
+
+      // Suppress if already acknowledged at or below this exact stock level (unless out of stock vs had stock, or dropped lower)
+      if (ack && Number(ack.acknowledgedAtStock) <= stock) {
+        continue;
+      }
+
+      alerts.push({
+        itemType: 'fragrance',
+        itemId: f.id,
+        itemName: f.name,
+        currentStock: stock,
+        threshold,
+        unit: 'ML',
+        severity: stock <= 50 ? 'critical' : 'warning',
+      });
+    }
+
+    for (const b of bottles || []) {
+      if (b.isActive === false) continue;
+      const stock = Number(b.stockPieces) || 0;
+      const threshold = Number(b.minStockAlertPieces) || 0;
+      const key = `bottle:${b.id}`;
+      const ack = ackMap.get(key);
+
+      if (stock > threshold) {
+        if (ack) {
+          await prisma.stockAlertAck.delete({ where: { id: ack.id } }).catch(() => {});
+        }
+        continue;
+      }
+
+      if (ack && Number(ack.acknowledgedAtStock) <= stock) {
+        continue;
+      }
+
+      alerts.push({
+        itemType: 'bottle',
+        itemId: b.id,
+        itemName: b.name,
+        currentStock: stock,
+        threshold,
+        unit: 'Pieces',
+        severity: stock <= 3 ? 'critical' : 'warning',
+      });
+    }
+
+    res.json({ success: true, data: alerts });
+  } catch (error) {
+    console.error('Error checking low stock alerts:', error);
+    res.status(500).json({ success: false, message: 'Failed to load low stock alerts' });
+  }
+});
+
+// POST /api/inventory/alerts/ack - Acknowledge a low stock alert so it stops repeating
+inventoryRouter.post('/alerts/ack', authenticateUser, requireStaffOrAdmin, async (req: Request, res: Response) => {
+  try {
+    const itemType = req.body?.itemType === 'bottle' ? 'bottle' : req.body?.itemType === 'fragrance' ? 'fragrance' : null;
+    const itemId = String(req.body?.itemId || '').trim();
+    if (!itemType || !itemId || !/^[a-zA-Z0-9_-]{3,80}$/.test(itemId)) {
+      return res.status(400).json({ success: false, message: 'Valid itemType and itemId required' });
+    }
+
+    let currentStock = 0;
+    if (itemType === 'fragrance') {
+      const f = await prisma.fragrance.findUnique({ where: { id: itemId } });
+      if (!f) return res.status(404).json({ success: false, message: 'Fragrance not found' });
+      currentStock = Number(f.stockMl) || 0;
+    } else {
+      const b = await prisma.bottle.findUnique({ where: { id: itemId } });
+      if (!b) return res.status(404).json({ success: false, message: 'Bottle not found' });
+      currentStock = Number(b.stockPieces) || 0;
+    }
+
+    const ackId = `ack_${itemType}_${itemId}`;
+    const saved = await prisma.stockAlertAck.upsert({
+      where: { id: ackId },
+      update: {
+        itemType,
+        itemId,
+        acknowledgedAtStock: currentStock,
+        acknowledgedBy: req.user?.email || 'staff',
+        acknowledgedAt: new Date().toISOString(),
+      },
+      create: {
+        id: ackId,
+        itemType,
+        itemId,
+        acknowledgedAtStock: currentStock,
+        acknowledgedBy: req.user?.email || 'staff',
+        acknowledgedAt: new Date().toISOString(),
+      },
+    });
+
+    res.json({ success: true, data: saved });
+  } catch (error) {
+    console.error('Error acknowledging alert:', error);
+    res.status(500).json({ success: false, message: 'Failed to acknowledge alert' });
+  }
+});
+
 // POST /api/inventory/adjust (Manual Stock Adjustment / Inventory Corrections) - ADMIN ONLY
 inventoryRouter.post('/adjust', authenticateUser, requireAdmin, async (req: Request, res: Response) => {
   try {

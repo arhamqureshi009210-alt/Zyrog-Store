@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, getAuthToken } from './client';
 
 export interface BackupMetadata {
   id: string;
@@ -44,6 +44,25 @@ export const backupApi = {
     });
   },
 
+  download: async (id: string, filename?: string): Promise<void> => {
+    const token = getAuthToken();
+    const res = await fetch(`/api/backup/download/${encodeURIComponent(id)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      throw new Error('Failed to download backup.');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename || `${id}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
   validate: async (params: { backupId?: string; backupData?: any }) => {
     return apiClient<any>('/backup/validate', {
       method: 'POST',
@@ -53,13 +72,6 @@ export const backupApi = {
 
   restoreTest: async (params: { backupId?: string; backupData?: any }) => {
     return apiClient<any>('/backup/restore-test', {
-      method: 'POST',
-      body: JSON.stringify(params),
-    });
-  },
-
-  restore: async (params: { confirm: boolean; backupId?: string; backupData?: any }) => {
-    return apiClient<any>('/backup/restore', {
       method: 'POST',
       body: JSON.stringify(params),
     });
@@ -75,3 +87,4 @@ export const backupApi = {
     return apiClient<{ isConfigured: boolean; message: string }>('/backup/schedule');
   },
 };
+

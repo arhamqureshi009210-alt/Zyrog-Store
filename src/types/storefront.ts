@@ -69,6 +69,7 @@ export interface WebsiteConfig {
   instagramHandle: string;
   shippingFeePkr: number;
   freeShippingThresholdPkr: number;
+  giftWrapFeePkr?: number;
   codEnabled: boolean;
   bankTransferEnabled: boolean;
   bankTransferDetails: string;
@@ -113,6 +114,11 @@ export interface OnlineOrder {
   paymentMethod: 'COD' | 'BANK_TRANSFER';
   items: OnlineOrderItem[];
   subtotal: number;
+  discountCode?: string | null;
+  discountAmount?: number;
+  isGift?: boolean;
+  giftMessage?: string | null;
+  giftWrapFee?: number;
   shippingFee: number;
   grandTotal: number;
   notes?: string | null;
@@ -134,4 +140,84 @@ export interface StoreCartItem {
   ml: number;
   unitPrice: number;
   quantity: number;
+}
+
+export interface DiscountCode {
+  id: string;
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  minOrderPkr: number;
+  maxUses?: number | null;
+  usedCount: number;
+  expiresAt?: string | null;
+  isActive: boolean;
+  notes?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DiscountValidationResult {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  discountAmount: number;
+  minOrderPkr: number;
+}
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  productName: string;
+  customerName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  orderReference: string;
+  verifiedChannel: 'online_order' | 'pos_sale';
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  moderatedAt?: string | null;
+  moderatedBy?: string | null;
+}
+
+export interface RestockAlert {
+  id: string;
+  productId: string;
+  productName: string;
+  fragranceId: string;
+  mlSize: number;
+  customerPhone?: string | null;
+  customerEmail?: string | null;
+  consent: boolean;
+  status: 'waiting' | 'notified';
+  createdAt: string;
+  notifiedAt?: string | null;
+}
+
+export interface StockAlertItem {
+  itemType: 'fragrance' | 'bottle';
+  itemId: string;
+  itemName: string;
+  currentStock: number;
+  threshold: number;
+  unit: 'ML' | 'Pieces';
+  severity: 'critical' | 'warning';
+}
+
+export interface SalesReportData {
+  period: string;
+  totals: {
+    ordersCount: number;
+    posOrdersCount: number;
+    onlineOrdersCount: number;
+    revenue: number;
+    cost: number;
+    profit: number;
+    marginPercent: number;
+  };
+  byDay: Array<{ date: string; orders: number; revenue: number; cost: number; profit: number }>;
+  byMonth: Array<{ month: string; orders: number; revenue: number; cost: number; profit: number }>;
+  byProduct: Array<{ name: string; quantity: number; mlTotal: number; revenue: number; cost: number; profit: number }>;
+  bySizeMl: Array<{ mlSize: number; label: string; quantity: number; revenue: number; cost: number; profit: number }>;
 }

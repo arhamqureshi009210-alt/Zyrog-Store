@@ -8,6 +8,7 @@ import {
   Droplets,
   RotateCcw,
   ArrowUpDown,
+  Scale,
 } from 'lucide-react';
 import { StorefrontProduct, PerfumeCollectionType } from '../../types/storefront';
 import { getEnrichedMeta, NOTE_FILTERS } from '../../utils/fragranceCopy';
@@ -16,7 +17,16 @@ import { ProductQuickViewModal } from './ProductQuickViewModal';
 
 interface StoreCatalogViewProps {
   products: StorefrontProduct[];
+  isLoading?: boolean;
   initialFilter?: string;
+  initialQuery?: string;
+  initialNote?: string;
+  initialOccasion?: string;
+  wishlistIds?: string[];
+  onToggleWishlist?: (id: string) => void;
+  compareIds?: string[];
+  onToggleCompare?: (id: string) => void;
+  onOpenCompare?: () => void;
   onNavigate: (path: string) => void;
   onAddToCart: (product: StorefrontProduct, ml: number, qty?: number) => void;
 }
@@ -30,56 +40,73 @@ const FILTERS: Array<{
 }> = [
   {
     id: 'all',
-    label: 'All Extraits',
+    label: 'All Perfumes',
     title: 'The Complete Collection',
-    subtitle: 'Eight official ZYROG compositions crafted for depth, clarity, and lasting projection.',
+    subtitle: 'Concentrated ZYROG compositions available in 18ML, 30ML, and 50ML bottles.',
     Icon: Sparkles,
   },
   {
     id: 'signature',
-    label: 'Signature Icons',
+    label: 'Signature',
     title: 'Signature Perfumes',
-    subtitle: 'Our defining house creations bridging luminous citrus woods and bold spiced leather.',
+    subtitle: 'Our defining house creations bridging citrus woods and spiced leather.',
     Icon: Crown,
   },
   {
     id: 'men',
     label: 'Men',
-    title: "Men's Collection",
-    subtitle: 'Tailored woody and aromatic blends built for presence from boardroom to evening.',
+    title: "Men's Perfumes",
+    subtitle: 'Tailored woody and aromatic blends built for presence from day to evening.',
     Icon: User,
   },
   {
     id: 'women',
     label: 'Women',
-    title: "Women's Collection",
-    subtitle: 'Luminous berries, dark patchouli, and warm brown sugar balanced in refined harmony.',
+    title: "Women's Perfumes",
+    subtitle: 'Radiant berries, dark patchouli, and warm brown sugar balanced in harmony.',
     Icon: Flower2,
   },
   {
     id: 'unisex',
     label: 'Unisex',
-    title: 'Unisex & Evening Editions',
-    subtitle: 'Versatile modern extraits layered with citrus, caramel, warm spices, and musk.',
+    title: 'Unisex Editions',
+    subtitle: 'Modern extraits layered with citrus, caramel, spices, amber, and musk.',
     Icon: Droplets,
   },
 ];
 
+const PRICE_RANGES = [
+  { id: 'all', label: 'All Prices' },
+  { id: 'under-1000', label: 'Under Rs. 1,000' },
+  { id: '1000-1800', label: 'Rs. 1,000 – 1,800' },
+  { id: 'over-1800', label: 'Over Rs. 1,800' },
+] as const;
+
 export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
   products,
+  isLoading = false,
   initialFilter,
+  initialQuery = '',
+  initialNote = 'all',
+  initialOccasion = '',
+  wishlistIds = [],
+  onToggleWishlist,
+  compareIds = [],
+  onToggleCompare,
+  onOpenCompare,
   onNavigate,
   onAddToCart,
 }) => {
-  const [filter, setFilter] = useState<'all' | PerfumeCollectionType>(() => {
-    if (initialFilter && ['signature', 'men', 'women', 'unisex'].includes(initialFilter)) {
-      return initialFilter as PerfumeCollectionType;
-    }
-    return 'all';
-  });
-  const [noteFilter, setNoteFilter] = useState<string>('all');
+  const [filter, setFilter] = useState<'all' | PerfumeCollectionType>(() =>
+    initialFilter && ['signature', 'men', 'women', 'unisex'].includes(initialFilter)
+      ? (initialFilter as PerfumeCollectionType)
+      : 'all'
+  );
+  const [noteFilter, setNoteFilter] = useState<string>(initialNote || 'all');
+  const [occasionFilter, setOccasionFilter] = useState<string>(initialOccasion || '');
+  const [priceRange, setPriceRange] = useState<'all' | 'under-1000' | '1000-1800' | 'over-1800'>('all');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'name'>('featured');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialQuery);
   const [quickViewProduct, setQuickViewProduct] = useState<StorefrontProduct | null>(null);
 
   useEffect(() => {
@@ -90,15 +117,43 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
     }
   }, [initialFilter]);
 
+  useEffect(() => {
+    setSearch(initialQuery);
+  }, [initialQuery]);
+
+  useEffect(() => {
+    setNoteFilter(initialNote || 'all');
+  }, [initialNote]);
+
+  useEffect(() => {
+    setOccasionFilter(initialOccasion || '');
+  }, [initialOccasion]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = products.filter((p) => {
       if (filter !== 'all' && p.collectionType !== filter) return false;
       const meta = getEnrichedMeta(p);
+
+      if (occasionFilter) {
+        if (!meta.moodTags.includes(occasionFilter.toLowerCase())) return false;
+      }
+
       if (noteFilter !== 'all') {
         const noteBlob = [...p.topNotes, ...p.baseNotes, ...meta.moodTags].join(' ').toLowerCase();
         if (!noteBlob.includes(noteFilter)) return false;
       }
+
+      if (priceRange !== 'all') {
+        const prices = p.sizes.map((s) => s.price);
+        const matchesBand = prices.some((pr) => {
+          if (priceRange === 'under-1000') return pr < 1000;
+          if (priceRange === '1000-1800') return pr >= 1000 && pr <= 1800;
+          return pr > 1800;
+        });
+        if (!matchesBand) return false;
+      }
+
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -117,35 +172,45 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
     if (sortBy === 'price-desc') return [...list].sort((a, b) => minPrice(b) - minPrice(a));
     if (sortBy === 'name') return [...list].sort((a, b) => a.name.localeCompare(b.name));
     return list;
-  }, [products, filter, noteFilter, sortBy, search]);
+  }, [products, filter, noteFilter, occasionFilter, priceRange, sortBy, search]);
 
   const activeMeta = FILTERS.find((f) => f.id === filter) || FILTERS[0];
-  const hasFilters = filter !== 'all' || noteFilter !== 'all' || search.trim() !== '';
+  const hasFilters =
+    filter !== 'all' ||
+    noteFilter !== 'all' ||
+    priceRange !== 'all' ||
+    occasionFilter !== '' ||
+    search.trim() !== '';
+
+  const resetAll = () => {
+    setFilter('all');
+    setNoteFilter('all');
+    setPriceRange('all');
+    setOccasionFilter('');
+    setSearch('');
+  };
 
   return (
-    <div className="max-w-7xl mx-auto px-5 md:px-10 py-12 md:py-16 space-y-10">
-      {/* Sculptural Filter & Editorial Header Panel */}
-      <header className="rounded-[2rem] bg-[#fff0f3] dark:bg-[#19070d] border border-[#590d22]/10 dark:border-[#ffccd5]/10 p-6 sm:p-10 space-y-7">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-8">
+      <header className="rounded-2xl bg-[#f9f1f3] dark:bg-[#19070d] border border-[#590d22]/10 dark:border-[#ffccd5]/10 p-6 sm:p-8 space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2 max-w-2xl">
-            <p className="text-[11px] font-mono uppercase tracking-[0.26em] text-[#a4133c] dark:text-[#ff8fa3]">
-              ZYROG Fragrance Archive
+            <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#b08d57] font-semibold">
+              ZYROG Fragrance Catalog
             </p>
-            <h1 className="font-serif text-4xl sm:text-5xl font-medium tracking-tight text-[#2b0b15] dark:text-[#fff0f3]">
+            <h1 className="font-serif text-3xl sm:text-5xl font-semibold text-[#1c1114] dark:text-[#fff0f3]">
               {activeMeta.title}
             </h1>
-            <p className="text-sm text-[#590d22]/75 dark:text-[#ffccd5]/75">
-              {activeMeta.subtitle}
-            </p>
+            <p className="text-base text-[#1c1114]/75 dark:text-[#ffccd5]/80">{activeMeta.subtitle}</p>
           </div>
-          <span className="text-xs font-mono tabular-nums text-[#800f2f] dark:text-[#ffb3c1]">
-            {filtered.length} {filtered.length === 1 ? 'creation' : 'creations'}
+          <span className="text-xs font-mono tabular-nums text-[#590d22] dark:text-[#ffb3c1]">
+            {filtered.length} {filtered.length === 1 ? 'perfume' : 'perfumes'}
           </span>
         </div>
 
-        {/* Category Tabs + Search & Sort */}
+        {/* Category + Search + Sort */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#240b14] border border-[#590d22]/10 dark:border-[#ffccd5]/10">
+          <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-xl bg-white dark:bg-[#240b14] border border-[#590d22]/10 dark:border-[#ffccd5]/10">
             {FILTERS.map(({ id, label, Icon }) => {
               const active = filter === id;
               return (
@@ -153,13 +218,13 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
                   key={id}
                   type="button"
                   onClick={() => setFilter(id)}
-                  className={`px-3.5 py-2 rounded-xl text-[11px] font-medium whitespace-nowrap transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                     active
-                      ? 'bg-[#590d22] text-[#fff0f3] dark:bg-[#a4133c] font-semibold shadow-sm'
-                      : 'text-[#590d22]/75 dark:text-[#ffccd5]/75 hover:bg-[#fff0f3] dark:hover:bg-[#35111d]'
+                      ? 'bg-[#590d22] text-white font-semibold'
+                      : 'text-[#590d22] dark:text-[#ffccd5] hover:bg-[#f9f1f3] dark:hover:bg-[#35111d]'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <Icon className="w-4 h-4 shrink-0" />
                   <span>{label}</span>
                 </button>
               );
@@ -168,23 +233,23 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div className="relative flex-1 sm:w-64">
-              <Search className="w-4 h-4 text-[#a4133c] dark:text-[#ff8fa3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#590d22] dark:text-[#ff8fa3] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
-                type="text"
+                type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search scent, family, or note..."
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl text-xs bg-white dark:bg-[#240b14] border border-[#590d22]/12 dark:border-[#ffccd5]/12 focus:border-[#a4133c] dark:focus:border-[#ff8fa3] focus:outline-none"
+                placeholder="Search name or note..."
+                className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl text-sm bg-white dark:bg-[#240b14] border border-[#590d22]/15 dark:border-[#ffccd5]/15 focus:border-[#590d22] focus:outline-none"
               />
             </div>
 
             <div className="relative flex items-center">
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#a4133c] dark:text-[#ff8fa3] absolute left-3 pointer-events-none" />
+              <ArrowUpDown className="w-4 h-4 text-[#590d22] dark:text-[#ff8fa3] absolute left-3 pointer-events-none" />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                 aria-label="Sort perfumes"
-                className="w-full sm:w-auto pl-9 pr-4 py-2.5 rounded-xl text-xs bg-white dark:bg-[#240b14] border border-[#590d22]/12 dark:border-[#ffccd5]/12 text-[#2b0b15] dark:text-[#fff0f3] focus:border-[#a4133c] focus:outline-none cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] pl-9 pr-4 rounded-xl text-sm bg-white dark:bg-[#240b14] border border-[#590d22]/15 dark:border-[#ffccd5]/15 text-[#1c1114] dark:text-[#fff0f3] focus:border-[#590d22] focus:outline-none cursor-pointer"
               >
                 <option value="featured">Featured Order</option>
                 <option value="price-asc">Price: Low to High</option>
@@ -195,8 +260,8 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
           </div>
         </div>
 
-        {/* Olfactory Note Filter Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#590d22]/10 dark:border-[#ffccd5]/10">
+        {/* Notes & Price Filters */}
+        <div className="space-y-3 pt-4 border-t border-[#590d22]/10 dark:border-[#ffccd5]/10">
           <div className="flex flex-wrap items-center gap-1.5">
             {NOTE_FILTERS.map((note) => {
               const active = noteFilter === note.id;
@@ -205,10 +270,10 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
                   key={note.id}
                   type="button"
                   onClick={() => setNoteFilter(note.id)}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`min-h-[36px] px-3 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
                     active
-                      ? 'bg-[#800f2f] text-[#fff0f3] dark:bg-[#ffccd5] dark:text-[#590d22] font-semibold'
-                      : 'text-[#590d22]/75 dark:text-[#ffccd5]/75 hover:bg-white/80 dark:hover:bg-[#2a0f18]'
+                      ? 'bg-[#590d22] text-white font-semibold'
+                      : 'bg-white dark:bg-[#240b14] text-[#590d22] dark:text-[#ffccd5] hover:bg-white/80'
                   }`}
                 >
                   {note.label}
@@ -217,39 +282,66 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
             })}
           </div>
 
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={() => {
-                setFilter('all');
-                setNoteFilter('all');
-                setSearch('');
-              }}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#a4133c] dark:text-[#ff8fa3] hover:underline cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset All Filters</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {PRICE_RANGES.map((band) => {
+                const active = priceRange === band.id;
+                return (
+                  <button
+                    key={band.id}
+                    type="button"
+                    onClick={() => setPriceRange(band.id)}
+                    className={`min-h-[36px] px-3 rounded-lg text-xs font-mono cursor-pointer border transition-colors ${
+                      active
+                        ? 'bg-[#590d22] text-white border-[#590d22] font-semibold'
+                        : 'bg-white dark:bg-[#240b14] border-[#590d22]/15 text-[#1c1114] dark:text-[#ffccd5]'
+                    }`}
+                  >
+                    {band.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={resetAll}
+                className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-semibold text-[#590d22] dark:text-[#ff8fa3] hover:underline cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Filters</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      {filtered.length === 0 ? (
-        <div className="rounded-3xl py-20 text-center space-y-4 border border-dashed border-[#590d22]/20 dark:border-[#ffccd5]/20">
-          <p className="font-serif text-3xl text-[#2b0b15] dark:text-[#fff0f3]">
-            No fragrances match your selection.
+      {isLoading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="rounded-2xl p-3 bg-white dark:bg-[#1a0910] border border-[#590d22]/10 space-y-4 animate-pulse">
+              <div className="aspect-[4/5] rounded-xl bg-[#f9f1f3] dark:bg-[#2a0f18]" />
+              <div className="h-6 w-2/3 bg-[#f9f1f3] dark:bg-[#2a0f18] rounded" />
+              <div className="h-4 w-full bg-[#f9f1f3] dark:bg-[#2a0f18] rounded" />
+            </div>
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-2xl py-16 px-6 text-center space-y-4 border border-dashed border-[#590d22]/25 dark:border-[#ffccd5]/20">
+          <p className="font-serif text-3xl font-semibold text-[#1c1114] dark:text-[#fff0f3]">
+            No perfumes match your current filters.
+          </p>
+          <p className="text-sm text-[#1c1114]/70 dark:text-[#ffccd5]/75">
+            Try clearing a note or price range to browse all eight ZYROG compositions.
           </p>
           <button
             type="button"
-            onClick={() => {
-              setFilter('all');
-              setNoteFilter('all');
-              setSearch('');
-            }}
-            className="inline-flex items-center gap-1.5 px-6 py-3 rounded-xl bg-[#590d22] text-[#fff0f3] dark:bg-[#a4133c] text-xs font-semibold uppercase tracking-[0.16em] cursor-pointer"
+            onClick={resetAll}
+            className="min-h-[44px] inline-flex items-center gap-2 px-6 rounded-xl bg-[#590d22] text-white text-xs font-semibold uppercase tracking-[0.14em] cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>View All Perfumes</span>
+            <RotateCcw className="w-4 h-4" />
+            <span>Reset Filters</span>
           </button>
         </div>
       ) : (
@@ -258,11 +350,29 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
             <SculpturalProductCard
               key={product.id}
               product={product}
+              isWishlisted={wishlistIds.includes(product.id)}
+              onToggleWishlist={onToggleWishlist}
+              isCompared={compareIds.includes(product.id)}
+              onToggleCompare={onToggleCompare}
               onNavigate={onNavigate}
               onAddToCart={onAddToCart}
               onQuickView={setQuickViewProduct}
             />
           ))}
+        </div>
+      )}
+
+      {compareIds.length > 0 && onOpenCompare && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 rounded-2xl bg-[#590d22] text-white px-5 py-3 shadow-xl flex items-center gap-4">
+          <span className="text-xs font-medium">{compareIds.length} selected to compare</span>
+          <button
+            type="button"
+            onClick={onOpenCompare}
+            className="min-h-[36px] px-4 rounded-xl bg-white text-[#590d22] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Scale className="w-3.5 h-3.5" />
+            <span>Compare Now</span>
+          </button>
         </div>
       )}
 

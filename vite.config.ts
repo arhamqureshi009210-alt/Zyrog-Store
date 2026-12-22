@@ -18,6 +18,8 @@ export default defineConfig(() => {
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
           'zyrog-logo.svg',
+          'og-preview.jpg',
+          'google8ef14d7c051bc8cb.html',
           'assets/aistudio/zyrorg_profile.pgp_2221a134.jpeg',
         ],
         manifest: {
@@ -26,7 +28,7 @@ export default defineConfig(() => {
           short_name: 'ZYROG',
           description: 'Luxury Extrait de Parfum Boutique with Interactive 3D Flacons, Nationwide COD & Order Verification',
           theme_color: '#590d22',
-          background_color: '#fff0f3',
+          background_color: '#fffbfa',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',
@@ -55,9 +57,15 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpeg,jpg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpeg,jpg,webp,woff,woff2}'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/sitemap\.xml$/,
+            /^\/sitemaps\.xml$/,
+            /^\/robots\.txt$/,
+            /^\/google[a-z0-9]+\.html$/,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

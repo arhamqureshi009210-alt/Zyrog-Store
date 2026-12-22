@@ -117,6 +117,12 @@ export const prisma: any = {
   onlineOrder: createResilientRepository('onlineOrders', 'order'),
   storefrontProduct: createResilientRepository('storefrontProducts', 'prod'),
   saleClaim: createResilientRepository('saleClaims', 'claim'),
+  backup: createResilientRepository('backups', 'bkp'),
+  rateLimit: createResilientRepository('rateLimits', 'rl'),
+  discountCode: createResilientRepository('discountCodes', 'disc'),
+  review: createResilientRepository('reviews', 'rev'),
+  restockAlert: createResilientRepository('restockAlerts', 'rsk'),
+  stockAlertAck: createResilientRepository('stockAlertAcks', 'ack'),
 
   async $connect() {
     if (isFirestoreConfigured) {

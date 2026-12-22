@@ -16,8 +16,9 @@
   --cherry-blossom: #ffb3c1ff;
   --pastel-pink: #ffccd5ff;
   --lavender-blush: #fff0f3ff;
+  --muted-gold: #b08d57ff;
 
-  --surface-light: #fffafb;
+  --surface-light: #fffbfa;
   --surface-blush: #fff0f3;
   --surface-dark: #13060a;
   --surface-dark-elevated: #1d0b11;
@@ -40,10 +41,10 @@
   --color-pastel: #ffccd5;
   --color-blush: #fff0f3;
 
-  --color-gold-300: #ffccd5;
-  --color-gold-400: #ff8fa3;
-  --color-gold-500: #c9184a;
-  --color-gold-600: #800f2f;
+  --color-gold-300: #d9c39e;
+  --color-gold-400: #c9a86a;
+  --color-gold-500: #b08d57;
+  --color-gold-600: #8c6d3f;
   --color-atelier-950: #110509;
   --color-atelier-900: #19080e;
   --color-atelier-850: #210b12;
@@ -54,20 +55,32 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    font-size: 16px;
   }
 
   body {
     font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.55;
     overflow-x: clip;
     margin: 0;
     padding: 0;
-    background-color: #fff0f3;
-    color: #2b0b15;
+    background-color: #fffbfa;
+    color: #1c1114;
   }
 
   .dark body {
-    background-color: #13060a;
+    background-color: #12060a;
     color: #fff0f3;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #590d22;
+    outline-offset: 2px;
+  }
+
+  .dark *:focus-visible {
+    outline-color: #ffccd5;
   }
 }
 

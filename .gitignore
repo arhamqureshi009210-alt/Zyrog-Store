@@ -2,6 +2,8 @@ node_modules/
 build/
 dist/
 coverage/
+backups/
+src/db/database.json
 .DS_Store
 *.log
 .env*

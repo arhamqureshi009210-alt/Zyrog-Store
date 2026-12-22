@@ -6,11 +6,35 @@ import {
   requireStaffOrAdmin,
   recordAuditLog,
 } from '../middleware/auth';
+import { createDistributedRateLimiter } from '../middleware/rateLimit';
 import { realtimeHub } from '../realtimeHub';
 import { DEFAULT_WEBSITE_CONFIG } from '../../data/officialCatalog';
 import { OnlineOrderStatus } from '../../types/storefront';
+import {
+  isValidEmail,
+  isValidPhone,
+  normalizePkPhone,
+  phonesMatchExact,
+  sanitizeMultilineText,
+  sanitizePositiveInt,
+  sanitizeText,
+} from '../utils/validation';
 
 export const onlineOrdersRouter = Router();
+
+const checkoutRateLimiter = createDistributedRateLimiter({
+  bucket: 'checkout',
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 12,
+  message: 'Too many order submissions from this network. Please wait a few minutes before placing another order.',
+});
+
+const trackRateLimiter = createDistributedRateLimiter({
+  bucket: 'track-order',
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 25,
+  message: 'Too many order tracking requests. Please wait a few minutes before trying again.',
+});
 
 function roundMoney(val: number): number {
   return Math.round((val + Number.EPSILON) * 100) / 100;
@@ -20,7 +44,6 @@ function generateId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
 }
 
-// Helper to generate sequential WEB-000001 format
 async function getNextWebOrderNumber(): Promise<string> {
   const existingOrders = (await prisma.onlineOrder.findMany()) || [];
   let maxNum = 0;
@@ -33,12 +56,6 @@ async function getNextWebOrderNumber(): Promise<string> {
     }
   }
   return `WEB-${String(maxNum + 1).padStart(6, '0')}`;
-}
-
-function maskPhone(phone: string): string {
-  const s = String(phone || '');
-  if (s.length <= 4) return '****';
-  return `${'*'.repeat(Math.max(0, s.length - 4))}${s.slice(-4)}`;
 }
 
 // 1. GET /api/online-orders/stream - Authenticated Staff/Admin SSE stream (via fetch with Bearer token)
@@ -69,98 +86,151 @@ onlineOrdersRouter.get('/my-orders', authenticateUser, async (req: Request, res:
   }
 });
 
-// 3. POST /api/online-orders - Public checkout placement (server-authoritative pricing, duplicate guard, stock check)
-onlineOrdersRouter.post('/', optionalAuthenticateUser, async (req: Request, res: Response) => {
-  try {
-    const {
-      customerName,
-      customerPhone,
-      customerEmail,
-      shippingAddress,
-      city,
-      postalCode,
-      paymentMethod,
-      items,
-      notes,
-      idempotencyKey,
-    } = req.body || {};
+// 3. POST /api/online-orders - Public checkout placement (server-authoritative pricing, gift wrap, discount, stock check)
+onlineOrdersRouter.post(
+  '/',
+  checkoutRateLimiter,
+  optionalAuthenticateUser,
+  async (req: Request, res: Response) => {
+    try {
+      const body = req.body || {};
+      const customerName = sanitizeText(body.customerName, 120);
+      const customerPhoneRaw = sanitizeText(body.customerPhone, 40);
+      const customerEmailRaw = sanitizeText(body.customerEmail, 160).toLowerCase();
+      const shippingAddress = sanitizeMultilineText(body.shippingAddress, 400);
+      const city = sanitizeText(body.city || '', 80);
+      const postalCode = sanitizeText(body.postalCode || '', 20);
+      const notes = sanitizeMultilineText(body.notes || '', 500);
+      const idempotencyKey = sanitizeText(body.idempotencyKey || '', 128);
+      const isGift = Boolean(body.isGift);
+      const giftMessage = isGift ? sanitizeMultilineText(body.giftMessage || '', 300) : '';
+      const rawDiscountCode = sanitizeText(body.discountCode || '', 40).toUpperCase();
+      const items = body.items;
 
-    if (!customerName?.trim() || !customerPhone?.trim() || !shippingAddress?.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Customer name, phone number, and complete delivery address are required.',
-      });
-    }
-
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Your shopping bag is empty.',
-      });
-    }
-
-    // Duplicate order guard via idempotencyKey
-    if (idempotencyKey && typeof idempotencyKey === 'string' && idempotencyKey.trim().length > 6) {
-      const existingByKey = await prisma.onlineOrder.findFirst({
-        where: { idempotencyKey: idempotencyKey.trim() },
-      });
-      if (existingByKey) {
-        return res.status(200).json({
-          success: true,
-          duplicate: true,
-          message: 'Order already received.',
-          data: existingByKey,
+      if (!customerName || customerName.length < 2) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter your full name (at least 2 characters).',
         });
       }
-    }
 
-    const method: 'COD' | 'BANK_TRANSFER' =
-      paymentMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'COD';
+      if (!isValidPhone(customerPhoneRaw)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter a valid Pakistani or international mobile number (e.g. 0300 1234567).',
+        });
+      }
 
-    // Load authoritative website config for shipping fee rules
-    let shippingFeeCfg = DEFAULT_WEBSITE_CONFIG.shippingFeePkr;
-    let freeShippingThreshold = DEFAULT_WEBSITE_CONFIG.freeShippingThresholdPkr;
-    const cfgRec = await prisma.setting.findUnique({ where: { key: 'website_config' } });
-    if (cfgRec?.value) {
-      try {
-        const parsed = JSON.parse(cfgRec.value);
-        if (typeof parsed.shippingFeePkr === 'number') shippingFeeCfg = parsed.shippingFeePkr;
-        if (typeof parsed.freeShippingThresholdPkr === 'number') {
-          freeShippingThreshold = parsed.freeShippingThresholdPkr;
+      if (customerEmailRaw && !isValidEmail(customerEmailRaw)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter a valid email address or leave it blank.',
+        });
+      }
+
+      if (!shippingAddress || shippingAddress.length < 6) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please provide your complete street and house delivery address.',
+        });
+      }
+
+      if (!city || city.length < 2) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter your delivery city.',
+        });
+      }
+
+      if (!Array.isArray(items) || items.length === 0 || items.length > 25) {
+        return res.status(400).json({
+          success: false,
+          message: 'Your shopping bag must contain between 1 and 25 line items.',
+        });
+      }
+
+      // Duplicate order guard via idempotencyKey
+      if (idempotencyKey.length > 6) {
+        const existingByKey = await prisma.onlineOrder.findFirst({
+          where: { idempotencyKey },
+        });
+        if (existingByKey) {
+          return res.status(200).json({
+            success: true,
+            duplicate: true,
+            message: 'Order already received.',
+            data: existingByKey,
+          });
         }
-      } catch {}
-    }
+      }
 
-    // Run stock verification & price resolution strictly on the server
-    const allProducts = await prisma.storefrontProduct.findMany();
-    const allFragrances = await prisma.fragrance.findMany();
+      const method: 'COD' | 'BANK_TRANSFER' =
+        body.paymentMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'COD';
 
-    const productMap = new Map<string, any>();
-    for (const p of allProducts) productMap.set(p.id, p);
-    const fragranceMap = new Map<string, any>();
-    for (const f of allFragrances) fragranceMap.set(f.id, f);
+      // Load authoritative website config for shipping fee & optional gift wrapping fee
+      let shippingFeeCfg = DEFAULT_WEBSITE_CONFIG.shippingFeePkr;
+      let freeShippingThreshold = DEFAULT_WEBSITE_CONFIG.freeShippingThresholdPkr;
+      let giftWrapFeeCfg = (DEFAULT_WEBSITE_CONFIG as any).giftWrapFeePkr ?? 0;
 
-    // Aggregate ML demand per fragranceId to prevent overselling across multiple line items
-    const mlDemand = new Map<string, number>();
-    const preparedItems: any[] = [];
-    let subtotal = 0;
+      const cfgRec = await prisma.setting.findUnique({ where: { key: 'website_config' } });
+      if (cfgRec?.value) {
+        try {
+          const parsed = JSON.parse(cfgRec.value);
+          if (typeof parsed.shippingFeePkr === 'number') shippingFeeCfg = Math.max(0, parsed.shippingFeePkr);
+          if (typeof parsed.freeShippingThresholdPkr === 'number') {
+            freeShippingThreshold = Math.max(0, parsed.freeShippingThresholdPkr);
+          }
+          if (typeof parsed.giftWrapFeePkr === 'number') {
+            giftWrapFeeCfg = Math.max(0, parsed.giftWrapFeePkr);
+          }
+        } catch {}
+      }
 
-    for (const rawItem of items) {
-      const qty = Math.min(50, Math.max(1, parseInt(String(rawItem.quantity), 10) || 1));
-      const mlSize = Number(rawItem.mlSize) || 18;
-      const product = rawItem.productId ? productMap.get(rawItem.productId) : null;
+      // Verify catalog & prices exclusively on server
+      const [allProducts, allFragrances] = await Promise.all([
+        prisma.storefrontProduct.findMany(),
+        prisma.fragrance.findMany(),
+      ]);
 
-      let fragranceId = product?.fragranceId || rawItem.fragranceId;
-      let fragranceName = product?.name || rawItem.fragranceName || 'ZYROG Perfume';
-      let authoritativePrice = 0;
+      const productMap = new Map<string, any>();
+      for (const p of allProducts) productMap.set(p.id, p);
+      const fragranceMap = new Map<string, any>();
+      for (const f of allFragrances) fragranceMap.set(f.id, f);
 
-      if (product) {
+      const mlDemand = new Map<string, number>();
+      const preparedItems: any[] = [];
+      let subtotal = 0;
+
+      for (const rawItem of items) {
+        if (!rawItem || typeof rawItem !== 'object') {
+          return res.status(400).json({ success: false, message: 'Invalid cart item payload.' });
+        }
+
+        const qty = sanitizePositiveInt(rawItem.quantity, 1, 25);
+        const mlSize = sanitizePositiveInt(rawItem.mlSize, 1, 1000);
+        if (!qty || !mlSize) {
+          return res.status(400).json({
+            success: false,
+            message: 'Each item must have a valid size and quantity (1–25).',
+          });
+        }
+
+        const productId = sanitizeText(rawItem.productId || '', 80);
+        const product = productId ? productMap.get(productId) : null;
+        if (!product) {
+          return res.status(400).json({
+            success: false,
+            message: 'One of the perfumes in your bag is no longer in our catalog.',
+          });
+        }
+
         if (product.isAvailable === false) {
           return res.status(400).json({
             success: false,
             message: `${product.name} is currently unavailable.`,
           });
         }
+
         const matchedSize = (product.sizes || []).find((s: any) => Number(s.ml) === mlSize);
         if (!matchedSize || matchedSize.isAvailable === false) {
           return res.status(400).json({
@@ -168,217 +238,294 @@ onlineOrdersRouter.post('/', optionalAuthenticateUser, async (req: Request, res:
             message: `${product.name} (${mlSize}ML) is currently unavailable.`,
           });
         }
-        authoritativePrice = roundMoney(Number(matchedSize.price));
-      } else {
-        const frag = fragranceMap.get(fragranceId);
-        if (!frag) {
+
+        const authoritativePrice = roundMoney(Number(matchedSize.price));
+        if (!Number.isFinite(authoritativePrice) || authoritativePrice <= 0) {
           return res.status(400).json({
             success: false,
-            message: `Selected perfume could not be found in catalog.`,
+            message: `Invalid pricing for ${product.name} (${mlSize}ML).`,
           });
         }
-        fragranceName = frag.name;
-        authoritativePrice = roundMoney((Number(frag.pricePerMl) || 35) * mlSize);
-      }
 
-      if (authoritativePrice <= 0) {
-        return res.status(400).json({
-          success: false,
-          message: `Invalid pricing for ${fragranceName} (${mlSize}ML).`,
+        const fragranceId = product.fragranceId;
+        const fragRecord = fragranceId ? fragranceMap.get(fragranceId) : null;
+        if (fragRecord) {
+          const nextDemand = (mlDemand.get(fragRecord.id) || 0) + mlSize * qty;
+          mlDemand.set(fragRecord.id, nextDemand);
+        }
+
+        const lineSubtotal = roundMoney(authoritativePrice * qty);
+        subtotal = roundMoney(subtotal + lineSubtotal);
+
+        preparedItems.push({
+          id: generateId('item'),
+          productId: product.id,
+          fragranceId: fragranceId || '',
+          fragranceName: product.name,
+          mlSize,
+          quantity: qty,
+          unitPrice: authoritativePrice,
+          subtotal: lineSubtotal,
+          imageUrl: product.imageUrl || null,
         });
       }
 
-      const fragRecord = fragranceId ? fragranceMap.get(fragranceId) : null;
-      if (fragRecord) {
-        const nextDemand = (mlDemand.get(fragRecord.id) || 0) + mlSize * qty;
-        mlDemand.set(fragRecord.id, nextDemand);
+      // Check sufficient oil stock BEFORE committing order
+      for (const [fragId, neededMl] of mlDemand.entries()) {
+        const frag = fragranceMap.get(fragId);
+        const availableMl = Number(frag?.stockMl) || 0;
+        if (availableMl < neededMl) {
+          return res.status(409).json({
+            success: false,
+            code: 'INSUFFICIENT_STOCK',
+            message: `Insufficient stock for ${frag?.name || 'selected fragrance'}. Requested ${neededMl}ML, available ${availableMl}ML.`,
+          });
+        }
       }
 
-      const lineSubtotal = roundMoney(authoritativePrice * qty);
-      subtotal = roundMoney(subtotal + lineSubtotal);
+      // Server-side discount code verification
+      let discountAmount = 0;
+      let appliedDiscountRecord: any = null;
+      if (rawDiscountCode) {
+        const allDiscounts = (await prisma.discountCode.findMany()) || [];
+        const matchedCode = allDiscounts.find(
+          (d: any) => String(d.code || '').toUpperCase().trim() === rawDiscountCode
+        );
+        if (!matchedCode || matchedCode.isActive === false) {
+          return res.status(400).json({
+            success: false,
+            message: `Discount code "${rawDiscountCode}" is invalid or inactive.`,
+          });
+        }
+        if (matchedCode.expiresAt && new Date(matchedCode.expiresAt).getTime() < Date.now()) {
+          return res.status(400).json({
+            success: false,
+            message: `Discount code "${rawDiscountCode}" has expired.`,
+          });
+        }
+        if (
+          matchedCode.maxUses !== null &&
+          matchedCode.maxUses !== undefined &&
+          Number(matchedCode.maxUses) > 0 &&
+          Number(matchedCode.usedCount || 0) >= Number(matchedCode.maxUses)
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: `Discount code "${rawDiscountCode}" has reached its usage limit.`,
+          });
+        }
+        const minOrder = Number(matchedCode.minOrderPkr) || 0;
+        if (subtotal < minOrder) {
+          return res.status(400).json({
+            success: false,
+            message: `Discount code "${rawDiscountCode}" requires a minimum subtotal of Rs. ${minOrder.toLocaleString()}.`,
+          });
+        }
 
-      preparedItems.push({
-        id: generateId('item'),
-        productId: product?.id || rawItem.productId || '',
-        fragranceId: fragranceId || '',
-        fragranceName,
-        mlSize,
-        quantity: qty,
-        unitPrice: authoritativePrice,
-        subtotal: lineSubtotal,
-        imageUrl: product?.imageUrl || null,
-      });
-    }
+        if (matchedCode.type === 'percent') {
+          const pct = Math.min(100, Math.max(0, Number(matchedCode.value) || 0));
+          discountAmount = roundMoney((subtotal * pct) / 100);
+        } else {
+          discountAmount = roundMoney(Math.min(subtotal, Math.max(0, Number(matchedCode.value) || 0)));
+        }
+        appliedDiscountRecord = matchedCode;
+      }
 
-    // Verify sufficient oil stock BEFORE committing order (prevents overselling)
-    for (const [fragId, neededMl] of mlDemand.entries()) {
-      const frag = fragranceMap.get(fragId);
-      const availableMl = Number(frag?.stockMl) || 0;
-      if (availableMl < neededMl) {
-        return res.status(409).json({
-          success: false,
-          code: 'INSUFFICIENT_STOCK',
-          message: `Insufficient stock for ${frag?.name || 'selected fragrance'}. Requested ${neededMl}ML, available ${availableMl}ML.`,
+      const discountedSubtotal = Math.max(0, roundMoney(subtotal - discountAmount));
+      const giftWrapFee = isGift ? roundMoney(Number(giftWrapFeeCfg) || 0) : 0;
+      const shippingFee =
+        freeShippingThreshold > 0 && discountedSubtotal >= freeShippingThreshold ? 0 : shippingFeeCfg;
+      const grandTotal = roundMoney(discountedSubtotal + giftWrapFee + shippingFee);
+      const orderNumber = await getNextWebOrderNumber();
+      const now = new Date().toISOString();
+
+      const orderDoc = {
+        id: generateId('order'),
+        orderNumber,
+        idempotencyKey: idempotencyKey || null,
+        customerUserId: req.user?.id || null,
+        customerName,
+        customerPhone: customerPhoneRaw,
+        normalizedPhone: normalizePkPhone(customerPhoneRaw),
+        customerEmail: customerEmailRaw || null,
+        shippingAddress,
+        city,
+        postalCode: postalCode || null,
+        status: 'Pending' as OnlineOrderStatus,
+        paymentMethod: method,
+        items: preparedItems,
+        subtotal,
+        discountCode: appliedDiscountRecord ? appliedDiscountRecord.code : null,
+        discountAmount,
+        isGift,
+        giftMessage: giftMessage || null,
+        giftWrapFee,
+        shippingFee,
+        grandTotal,
+        notes: notes || null,
+        source: 'online_store' as const,
+        inventoryDeducted: true,
+        inventoryRestored: false,
+        statusHistory: [
+          {
+            status: 'Pending' as OnlineOrderStatus,
+            updatedBy: 'Online Storefront',
+            at: now,
+          },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      // Deduct stock & record movements
+      for (const [fragId, neededMl] of mlDemand.entries()) {
+        const frag = fragranceMap.get(fragId);
+        if (!frag) continue;
+        const prevStock = Number(frag.stockMl) || 0;
+        const newStock = roundMoney(Math.max(0, prevStock - neededMl));
+
+        await prisma.fragrance.update({
+          where: { id: fragId },
+          data: { stockMl: newStock },
+        });
+
+        await prisma.inventoryTransaction.create({
+          data: {
+            itemType: 'fragrance',
+            itemId: fragId,
+            itemName: frag.name,
+            movementType: 'sale',
+            quantityChange: -neededMl,
+            previousStock: prevStock,
+            newStock,
+            unit: 'ML',
+            invoiceNumber: orderNumber,
+            performedBy: 'Online Store',
+            notes: `Online Order ${orderNumber} placed by ${orderDoc.customerName} (${neededMl} ML)`,
+          },
         });
       }
-    }
 
-    const shippingFee = subtotal >= freeShippingThreshold ? 0 : shippingFeeCfg;
-    const grandTotal = roundMoney(subtotal + shippingFee);
-    const orderNumber = await getNextWebOrderNumber();
-    const now = new Date().toISOString();
+      if (appliedDiscountRecord) {
+        await prisma.discountCode.update({
+          where: { id: appliedDiscountRecord.id },
+          data: { usedCount: (Number(appliedDiscountRecord.usedCount) || 0) + 1 },
+        });
+      }
 
-    const orderDoc = {
-      id: generateId('order'),
-      orderNumber,
-      idempotencyKey: idempotencyKey ? String(idempotencyKey).trim().slice(0, 128) : null,
-      customerUserId: req.user?.id || null,
-      customerName: String(customerName).trim().slice(0, 120),
-      customerPhone: String(customerPhone).trim().slice(0, 40),
-      customerEmail: customerEmail ? String(customerEmail).trim().toLowerCase().slice(0, 160) : null,
-      shippingAddress: String(shippingAddress).trim().slice(0, 400),
-      city: String(city || 'Pakistan').trim().slice(0, 80),
-      postalCode: postalCode ? String(postalCode).trim().slice(0, 20) : null,
-      status: 'Pending' as OnlineOrderStatus,
-      paymentMethod: method,
-      items: preparedItems,
-      subtotal,
-      shippingFee,
-      grandTotal,
-      notes: notes ? String(notes).trim().slice(0, 500) : null,
-      source: 'online_store' as const,
-      inventoryDeducted: true,
-      inventoryRestored: false,
-      statusHistory: [
-        {
-          status: 'Pending' as OnlineOrderStatus,
-          updatedBy: 'Online Storefront',
-          at: now,
+      const created = await prisma.onlineOrder.create({ data: orderDoc });
+
+      await recordAuditLog({
+        userId: req.user?.id,
+        username: req.user?.email || 'online-customer',
+        action: 'ONLINE_ORDER_PLACED',
+        entity: 'ONLINE_ORDER',
+        entityId: created.id,
+        newValue: {
+          orderNumber: created.orderNumber,
+          grandTotal: created.grandTotal,
+          discountCode: created.discountCode,
+          isGift: created.isGift,
+          itemsCount: created.items.length,
         },
-      ],
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    // Deduct stock & record inventory movements synchronously
-    for (const [fragId, neededMl] of mlDemand.entries()) {
-      const frag = fragranceMap.get(fragId);
-      if (!frag) continue;
-      const prevStock = Number(frag.stockMl) || 0;
-      const newStock = roundMoney(Math.max(0, prevStock - neededMl));
-
-      await prisma.fragrance.update({
-        where: { id: fragId },
-        data: { stockMl: newStock },
+        notes: `Online Order #${created.orderNumber} placed by ${created.customerName} (${method} Rs. ${created.grandTotal}).`,
+        ipAddress: req.ip,
       });
 
-      await prisma.inventoryTransaction.create({
+      realtimeHub.broadcastStaff('order:created', { order: created });
+      realtimeHub.broadcastPublic('inventory:updated', {
+        updatedFragranceIds: Array.from(mlDemand.keys()),
+      });
+
+      res.status(201).json({
+        success: true,
+        message: 'Your ZYROG order has been placed successfully.',
+        data: created,
+      });
+    } catch (error: any) {
+      console.error('Error placing online order:', error);
+      res.status(500).json({ success: false, message: 'Failed to place online order.' });
+    }
+  }
+);
+
+// 4. GET /api/online-orders/track/:orderNumber - Strict orderNumber + full phone match required (except Staff/Admin/Owner)
+onlineOrdersRouter.get(
+  '/track/:orderNumber',
+  trackRateLimiter,
+  optionalAuthenticateUser,
+  async (req: Request, res: Response) => {
+    try {
+      const orderNumber = sanitizeText(req.params.orderNumber, 40).toUpperCase();
+      const phoneQuery = sanitizeText(req.query.phone, 40);
+
+      const isStaffOrAdmin = req.user?.role === 'ADMIN' || req.user?.role === 'STAFF';
+
+      if (!orderNumber) {
+        return res.status(404).json({ success: false, message: 'Order not found.' });
+      }
+
+      // Non-staff / public requests MUST supply a full valid phone number before revealing any order
+      if (!isStaffOrAdmin && !phoneQuery && !req.user?.id) {
+        return res.status(404).json({ success: false, message: 'Order not found.' });
+      }
+
+      const orders = await prisma.onlineOrder.findMany();
+      const matched = orders.find(
+        (o: any) => String(o.orderNumber || '').toUpperCase().trim() === orderNumber
+      );
+
+      if (!matched) {
+        return res.status(404).json({ success: false, message: 'Order not found.' });
+      }
+
+      const isOrderOwner = Boolean(
+        req.user?.id && matched.customerUserId && req.user.id === matched.customerUserId
+      );
+
+      // Verify full normalized phone unless caller is Staff/Admin or signed-in owner (if owner omitted phone, still allow; if phone given, verify match)
+      const phoneMatches = phonesMatchExact(phoneQuery, matched.customerPhone);
+      if (!isStaffOrAdmin && !(isOrderOwner && !phoneQuery) && !phoneMatches) {
+        return res.status(404).json({ success: false, message: 'Order not found.' });
+      }
+
+      res.json({
+        success: true,
         data: {
-          itemType: 'fragrance',
-          itemId: fragId,
-          itemName: frag.name,
-          movementType: 'sale',
-          quantityChange: -neededMl,
-          previousStock: prevStock,
-          newStock,
-          unit: 'ML',
-          invoiceNumber: orderNumber,
-          performedBy: 'Online Store',
-          notes: `Online Order ${orderNumber} placed by ${orderDoc.customerName} (${neededMl} ML)`,
+          orderNumber: matched.orderNumber,
+          status: matched.status,
+          customerName: matched.customerName,
+          customerPhone: matched.customerPhone,
+          city: matched.city,
+          shippingAddress: matched.shippingAddress,
+          grandTotal: matched.grandTotal,
+          subtotal: matched.subtotal,
+          discountCode: matched.discountCode || null,
+          discountAmount: Number(matched.discountAmount) || 0,
+          isGift: Boolean(matched.isGift),
+          giftMessage: matched.giftMessage || null,
+          giftWrapFee: Number(matched.giftWrapFee) || 0,
+          shippingFee: matched.shippingFee,
+          paymentMethod: matched.paymentMethod,
+          itemsCount: matched.items?.length || 0,
+          items: (matched.items || []).map((i: any) => ({
+            fragranceName: i.fragranceName,
+            mlSize: i.mlSize,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+            subtotal: i.subtotal,
+          })),
+          statusHistory: matched.statusHistory || [],
+          createdAt: matched.createdAt,
+          updatedAt: matched.updatedAt,
         },
       });
+    } catch (error: any) {
+      console.error('Error tracking online order:', error);
+      res.status(500).json({ success: false, message: 'Failed to track order.' });
     }
-
-    const created = await prisma.onlineOrder.create({ data: orderDoc });
-
-    await recordAuditLog({
-      userId: req.user?.id,
-      username: req.user?.email || 'online-customer',
-      action: 'ONLINE_ORDER_PLACED',
-      entity: 'ONLINE_ORDER',
-      entityId: created.id,
-      newValue: { orderNumber: created.orderNumber, grandTotal: created.grandTotal, itemsCount: created.items.length },
-      notes: `Online Order #${created.orderNumber} placed by ${created.customerName} (${method} Rs. ${created.grandTotal}).`,
-      ipAddress: req.ip,
-    });
-
-    // Real-time push to every connected Staff/Admin POS session!
-    realtimeHub.broadcastStaff('order:created', { order: created });
-    // Notify public storefront clients of stock change (without leaking customer PII!)
-    realtimeHub.broadcastPublic('inventory:updated', {
-      updatedFragranceIds: Array.from(mlDemand.keys()),
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Your ZYROG order has been placed successfully.',
-      data: created,
-    });
-  } catch (error: any) {
-    console.error('Error placing online order:', error);
-    res.status(500).json({ success: false, message: 'Failed to place online order.' });
   }
-});
-
-// 4. GET /api/online-orders/track/:orderNumber - Public sanitized tracking (no full address/phone leak)
-onlineOrdersRouter.get('/track/:orderNumber', optionalAuthenticateUser, async (req: Request, res: Response) => {
-  try {
-    const orderNumber = String(req.params.orderNumber || '').toUpperCase().trim();
-    const phoneQuery = String(req.query.phone || '').replace(/\D/g, '');
-    if (!orderNumber) {
-      return res.status(400).json({ success: false, message: 'Order number is required.' });
-    }
-
-    const orders = await prisma.onlineOrder.findMany();
-    const matched = orders.find((o: any) => String(o.orderNumber || '').toUpperCase() === orderNumber);
-
-    if (!matched) {
-      return res.status(404).json({
-        success: false,
-        message: `Order ${orderNumber} not found. Please verify your tracking reference.`,
-      });
-    }
-
-    const isPrivileged =
-      req.user?.role === 'ADMIN' ||
-      req.user?.role === 'STAFF' ||
-      (req.user?.id && matched.customerUserId && req.user.id === matched.customerUserId);
-
-    const savedPhoneDigits = String(matched.customerPhone || '').replace(/\D/g, '');
-    const phoneMatched =
-      phoneQuery.length >= 4 && savedPhoneDigits.endsWith(phoneQuery.slice(-4));
-
-    res.json({
-      success: true,
-      data: {
-        orderNumber: matched.orderNumber,
-        status: matched.status,
-        customerName: matched.customerName,
-        customerPhone: isPrivileged || phoneMatched ? matched.customerPhone : maskPhone(matched.customerPhone),
-        city: matched.city,
-        shippingAddress: isPrivileged || phoneMatched ? matched.shippingAddress : undefined,
-        grandTotal: matched.grandTotal,
-        subtotal: matched.subtotal,
-        shippingFee: matched.shippingFee,
-        paymentMethod: matched.paymentMethod,
-        itemsCount: matched.items?.length || 0,
-        items: (matched.items || []).map((i: any) => ({
-          fragranceName: i.fragranceName,
-          mlSize: i.mlSize,
-          quantity: i.quantity,
-          unitPrice: i.unitPrice,
-          subtotal: i.subtotal,
-        })),
-        statusHistory: matched.statusHistory || [],
-        createdAt: matched.createdAt,
-        updatedAt: matched.updatedAt,
-      },
-    });
-  } catch (error: any) {
-    console.error('Error tracking online order:', error);
-    res.status(500).json({ success: false, message: 'Failed to track order.' });
-  }
-});
+);
 
 // 5. GET /api/online-orders - Authenticated Staff/Admin order queue
 onlineOrdersRouter.get(
@@ -495,7 +642,6 @@ onlineOrdersRouter.patch(
         ipAddress: req.ip,
       });
 
-      // Push real-time updates to POS/Admin and non-PII status update to customer tracker
       realtimeHub.broadcastStaff('order:updated', { order: updated });
       realtimeHub.broadcastPublic('order:status', {
         orderNumber: updated.orderNumber,
