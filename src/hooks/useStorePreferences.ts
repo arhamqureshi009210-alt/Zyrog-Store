@@ -38,9 +38,13 @@ export function useStorePreferences(pathname: string) {
   const isDarkTheme = themePref === 'system' ? systemPrefersDark : themePref === 'dark';
 
   useEffect(() => {
-    const isPortal = pathname === '/pos' || pathname === '/admin' || pathname.startsWith('/admin/') || pathname === '/login';
-    document.documentElement.classList.toggle('dark', isPortal ? true : isDarkTheme);
-  }, [isDarkTheme, pathname]);
+    const isPortal =
+      pathname === '/pos' ||
+      pathname === '/admin' ||
+      pathname.startsWith('/admin/') ||
+      pathname === '/login';
+    document.documentElement.classList.toggle('dark', isPortal);
+  }, [pathname]);
 
   const [storeCart, setStoreCart] = useState<StoreCartItem[]>(() => {
     try {

@@ -14,6 +14,7 @@ import { StorefrontProduct, PerfumeCollectionType } from '../../types/storefront
 import { getEnrichedMeta, NOTE_FILTERS } from '../../utils/fragranceCopy';
 import { SculpturalProductCard } from './SculpturalProductCard';
 import { ProductQuickViewModal } from './ProductQuickViewModal';
+import { LineRevealHeading } from './StoreMotion';
 
 interface StoreCatalogViewProps {
   products: StorefrontProduct[];
@@ -191,26 +192,28 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-8">
-      <header className="rounded-2xl bg-[#f9f1f3] dark:bg-[#19070d] border border-[#590d22]/10 dark:border-[#ffccd5]/10 p-6 sm:p-8 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-10">
+      <header className="rounded-3xl bg-[#F5FAF9] border border-[#062B2F]/12 p-6 sm:p-8 space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2 max-w-2xl">
-            <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#b08d57] font-semibold">
+            <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#0E5960] font-semibold">
               ZYROG Fragrance Catalog
             </p>
-            <h1 className="font-serif text-3xl sm:text-5xl font-semibold text-[#1c1114] dark:text-[#fff0f3]">
-              {activeMeta.title}
-            </h1>
-            <p className="text-base text-[#1c1114]/75 dark:text-[#ffccd5]/80">{activeMeta.subtitle}</p>
+            <LineRevealHeading
+              as="h1"
+              lines={[activeMeta.title]}
+              className="text-3xl sm:text-5xl font-semibold text-[#101819]"
+            />
+            <p className="text-base text-[#101819]/75">{activeMeta.subtitle}</p>
           </div>
-          <span className="text-xs font-mono tabular-nums text-[#590d22] dark:text-[#ffb3c1]">
+          <span className="text-xs font-mono tabular-nums text-[#062B2F] font-semibold">
             {filtered.length} {filtered.length === 1 ? 'perfume' : 'perfumes'}
           </span>
         </div>
 
         {/* Category + Search + Sort */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-xl bg-white dark:bg-[#240b14] border border-[#590d22]/10 dark:border-[#ffccd5]/10">
+          <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-[#E8F1EF] border border-[#062B2F]/10">
             {FILTERS.map(({ id, label, Icon }) => {
               const active = filter === id;
               return (
@@ -218,13 +221,13 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
                   key={id}
                   type="button"
                   onClick={() => setFilter(id)}
-                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  className={`min-h-[42px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                     active
-                      ? 'bg-[#590d22] text-white font-semibold'
-                      : 'text-[#590d22] dark:text-[#ffccd5] hover:bg-[#f9f1f3] dark:hover:bg-[#35111d]'
+                      ? 'bg-[#062B2F] text-[#E8F1EF]'
+                      : 'text-[#101819] hover:bg-white/75'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#F2A63B]' : 'text-[#0E5960]'}`} />
                   <span>{label}</span>
                 </button>
               );
@@ -233,23 +236,23 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div className="relative flex-1 sm:w-64">
-              <Search className="w-4 h-4 text-[#590d22] dark:text-[#ff8fa3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#062B2F]/65 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search name or note..."
-                className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl text-sm bg-white dark:bg-[#240b14] border border-[#590d22]/15 dark:border-[#ffccd5]/15 focus:border-[#590d22] focus:outline-none"
+                className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl text-sm bg-white border border-[#062B2F]/15 focus:border-[#6C5CE7] focus:outline-none"
               />
             </div>
 
             <div className="relative flex items-center">
-              <ArrowUpDown className="w-4 h-4 text-[#590d22] dark:text-[#ff8fa3] absolute left-3 pointer-events-none" />
+              <ArrowUpDown className="w-4 h-4 text-[#062B2F] absolute left-3 pointer-events-none" />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                 aria-label="Sort perfumes"
-                className="w-full sm:w-auto min-h-[44px] pl-9 pr-4 rounded-xl text-sm bg-white dark:bg-[#240b14] border border-[#590d22]/15 dark:border-[#ffccd5]/15 text-[#1c1114] dark:text-[#fff0f3] focus:border-[#590d22] focus:outline-none cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] pl-9 pr-4 rounded-xl text-sm bg-white border border-[#062B2F]/15 text-[#101819] focus:border-[#6C5CE7] focus:outline-none cursor-pointer"
               >
                 <option value="featured">Featured Order</option>
                 <option value="price-asc">Price: Low to High</option>
@@ -261,7 +264,7 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
         </div>
 
         {/* Notes & Price Filters */}
-        <div className="space-y-3 pt-4 border-t border-[#590d22]/10 dark:border-[#ffccd5]/10">
+        <div className="space-y-3 pt-4 border-t border-[#062B2F]/10">
           <div className="flex flex-wrap items-center gap-1.5">
             {NOTE_FILTERS.map((note) => {
               const active = noteFilter === note.id;
@@ -270,10 +273,10 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
                   key={note.id}
                   type="button"
                   onClick={() => setNoteFilter(note.id)}
-                  className={`min-h-[36px] px-3 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                  className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
                     active
-                      ? 'bg-[#590d22] text-white font-semibold'
-                      : 'bg-white dark:bg-[#240b14] text-[#590d22] dark:text-[#ffccd5] hover:bg-white/80'
+                      ? 'bg-[#6C5CE7] text-white'
+                      : 'bg-white text-[#101819] border border-[#062B2F]/12 hover:border-[#6C5CE7]'
                   }`}
                 >
                   {note.label}
@@ -291,10 +294,10 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
                     key={band.id}
                     type="button"
                     onClick={() => setPriceRange(band.id)}
-                    className={`min-h-[36px] px-3 rounded-lg text-xs font-mono cursor-pointer border transition-colors ${
+                    className={`min-h-[38px] px-3.5 rounded-xl text-xs font-mono cursor-pointer border transition-colors ${
                       active
-                        ? 'bg-[#590d22] text-white border-[#590d22] font-semibold'
-                        : 'bg-white dark:bg-[#240b14] border-[#590d22]/15 text-[#1c1114] dark:text-[#ffccd5]'
+                        ? 'bg-[#062B2F] text-[#E8F1EF] border-[#062B2F] font-semibold'
+                        : 'bg-white border-[#062B2F]/15 text-[#101819] hover:border-[#062B2F]'
                     }`}
                   >
                     {band.label}
@@ -307,7 +310,7 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
               <button
                 type="button"
                 onClick={resetAll}
-                className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-semibold text-[#590d22] dark:text-[#ff8fa3] hover:underline cursor-pointer"
+                className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-semibold text-[#062B2F] hover:text-[#6C5CE7] cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset Filters</span>
@@ -317,58 +320,73 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
         </div>
       </header>
 
+      {/* Large Staggered Cards */}
       {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="rounded-2xl p-3 bg-white dark:bg-[#1a0910] border border-[#590d22]/10 space-y-4 animate-pulse">
-              <div className="aspect-[4/5] rounded-xl bg-[#f9f1f3] dark:bg-[#2a0f18]" />
-              <div className="h-6 w-2/3 bg-[#f9f1f3] dark:bg-[#2a0f18] rounded" />
-              <div className="h-4 w-full bg-[#f9f1f3] dark:bg-[#2a0f18] rounded" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="rounded-3xl p-4 bg-white border border-[#062B2F]/10 space-y-4 animate-pulse"
+            >
+              <div className="aspect-[4/5] rounded-2xl bg-[#DCE8E5]" />
+              <div className="h-6 w-2/3 bg-[#DCE8E5] rounded" />
+              <div className="h-4 w-full bg-[#DCE8E5] rounded" />
             </div>
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl py-16 px-6 text-center space-y-4 border border-dashed border-[#590d22]/25 dark:border-[#ffccd5]/20">
-          <p className="font-serif text-3xl font-semibold text-[#1c1114] dark:text-[#fff0f3]">
+        <div className="rounded-3xl py-16 px-6 text-center space-y-4 bg-[#F5FAF9] border border-dashed border-[#062B2F]/25">
+          <p className="font-serif text-3xl font-semibold text-[#101819]">
             No perfumes match your current filters.
           </p>
-          <p className="text-sm text-[#1c1114]/70 dark:text-[#ffccd5]/75">
-            Try clearing a note or price range to browse all eight ZYROG compositions.
+          <p className="text-base text-[#101819]/75">
+            Try clearing a note or price range to browse all official ZYROG compositions.
           </p>
           <button
             type="button"
             onClick={resetAll}
-            className="min-h-[44px] inline-flex items-center gap-2 px-6 rounded-xl bg-[#590d22] text-white text-xs font-semibold uppercase tracking-[0.14em] cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-2 px-6 rounded-xl bg-[#F2A63B] text-[#101819] text-xs font-semibold uppercase tracking-[0.14em] cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
             <span>Reset Filters</span>
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {filtered.map((product) => (
-            <SculpturalProductCard
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 pb-8 lg:pb-12">
+          {filtered.map((product, idx) => (
+            <div
               key={product.id}
-              product={product}
-              isWishlisted={wishlistIds.includes(product.id)}
-              onToggleWishlist={onToggleWishlist}
-              isCompared={compareIds.includes(product.id)}
-              onToggleCompare={onToggleCompare}
-              onNavigate={onNavigate}
-              onAddToCart={onAddToCart}
-              onQuickView={setQuickViewProduct}
-            />
+              className={
+                idx % 2 === 1
+                  ? 'md:translate-y-6 lg:translate-y-0 ' + (idx % 3 === 1 ? 'lg:translate-y-10' : '')
+                  : idx % 3 === 1
+                  ? 'lg:translate-y-10'
+                  : ''
+              }
+            >
+              <SculpturalProductCard
+                product={product}
+                priorityImage={idx < 3}
+                isWishlisted={wishlistIds.includes(product.id)}
+                onToggleWishlist={onToggleWishlist}
+                isCompared={compareIds.includes(product.id)}
+                onToggleCompare={onToggleCompare}
+                onNavigate={onNavigate}
+                onAddToCart={onAddToCart}
+                onQuickView={setQuickViewProduct}
+              />
+            </div>
           ))}
         </div>
       )}
 
       {compareIds.length > 0 && onOpenCompare && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 rounded-2xl bg-[#590d22] text-white px-5 py-3 shadow-xl flex items-center gap-4">
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 rounded-2xl bg-[#062B2F] text-[#E8F1EF] border border-[#F2A63B]/35 px-5 py-3 shadow-xl flex items-center gap-4">
           <span className="text-xs font-medium">{compareIds.length} selected to compare</span>
           <button
             type="button"
             onClick={onOpenCompare}
-            className="min-h-[36px] px-4 rounded-xl bg-white text-[#590d22] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] px-4 rounded-xl bg-[#F2A63B] text-[#101819] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Scale className="w-3.5 h-3.5" />
             <span>Compare Now</span>

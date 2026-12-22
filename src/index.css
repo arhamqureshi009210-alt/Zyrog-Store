@@ -2,54 +2,46 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ========================================================
-   ZYROG OFFICIAL BRAND PALETTE (Bordeaux · Rosewood · Blush)
-   Zero neon glows — refined matte luxury & crisp editorial contrast
+   ZYROG OFFICIAL STOREFRONT PALETTE
+   Deep Teal #062B2F · Pearl #E8F1EF · Saffron #F2A63B · Iris #6C5CE7 · Ink #101819
    ======================================================== */
 :root {
-  --night-bordeaux: #590d22ff;
-  --dark-amaranth: #800f2fff;
-  --cherry-rose: #a4133cff;
-  --rosewood: #c9184aff;
-  --bubblegum-pink: #ff4d6dff;
-  --bubblegum-pink-2: #ff758fff;
-  --cotton-candy: #ff8fa3ff;
-  --cherry-blossom: #ffb3c1ff;
-  --pastel-pink: #ffccd5ff;
-  --lavender-blush: #fff0f3ff;
-  --muted-gold: #b08d57ff;
-
-  --surface-light: #fffbfa;
-  --surface-blush: #fff0f3;
-  --surface-dark: #13060a;
-  --surface-dark-elevated: #1d0b11;
-  --surface-dark-card: #220d14;
+  --zyrog-teal: #062B2F;
+  --zyrog-teal-mid: #0E5960;
+  --zyrog-pearl: #E8F1EF;
+  --zyrog-pearl-card: #F5FAF9;
+  --zyrog-saffron: #F2A63B;
+  --zyrog-iris: #6C5CE7;
+  --zyrog-ink: #101819;
+  --zyrog-mist-teal: #9FB5B3;
 }
 
 @theme {
-  --font-serif: 'Cormorant Garamond', Georgia, serif;
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Bodoni Moda', Georgia, serif;
+  --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
-  --color-bordeaux: #590d22;
-  --color-amaranth: #800f2f;
-  --color-cherry: #a4133c;
-  --color-rosewood: #c9184a;
-  --color-bubblegum: #ff4d6d;
-  --color-bubblegum-soft: #ff758f;
-  --color-cotton: #ff8fa3;
-  --color-blossom: #ffb3c1;
-  --color-pastel: #ffccd5;
-  --color-blush: #fff0f3;
+  --color-teal-deep: #062B2F;
+  --color-teal-mid: #0E5960;
+  --color-pearl: #E8F1EF;
+  --color-saffron: #F2A63B;
+  --color-iris: #6C5CE7;
+  --color-ink: #101819;
 
-  --color-gold-300: #d9c39e;
-  --color-gold-400: #c9a86a;
-  --color-gold-500: #b08d57;
-  --color-gold-600: #8c6d3f;
-  --color-atelier-950: #110509;
-  --color-atelier-900: #19080e;
-  --color-atelier-850: #210b12;
-  --color-atelier-800: #2b1019;
-  --color-atelier-750: #381520;
+  /* Mapped portal palette tokens for POS/Admin stability */
+  --color-bordeaux: #062B2F;
+  --color-amaranth: #0E5960;
+  --color-cherry: #146B73;
+  --color-rosewood: #1B808A;
+  --color-gold-300: #F8C97F;
+  --color-gold-400: #F2A63B;
+  --color-gold-500: #D98E24;
+  --color-gold-600: #AD6D12;
+  --color-atelier-950: #04191B;
+  --color-atelier-900: #062B2F;
+  --color-atelier-850: #0A373C;
+  --color-atelier-800: #0E474D;
+  --color-atelier-750: #13585F;
 }
 
 @layer base {
@@ -61,41 +53,36 @@
   body {
     font-family: var(--font-sans);
     font-size: 16px;
-    line-height: 1.55;
+    line-height: 1.6;
     overflow-x: clip;
     margin: 0;
     padding: 0;
-    background-color: #fffbfa;
-    color: #1c1114;
+    background-color: #E8F1EF;
+    color: #101819;
   }
 
   .dark body {
-    background-color: #12060a;
-    color: #fff0f3;
+    background-color: #062B2F;
+    color: #E8F1EF;
   }
 
   *:focus-visible {
-    outline: 2px solid #590d22;
+    outline: 2px solid #6C5CE7;
     outline-offset: 2px;
-  }
-
-  .dark *:focus-visible {
-    outline-color: #ffccd5;
   }
 }
 
 /* ========================================================
-   MATTE LUXURY SURFACES & CONTROLS (NO NEON EFFECTS)
-   Legacy class names mapped cleanly so every modal stays refined
+   CALM ARCHITECTURAL SURFACES & PORTAL MAPPINGS
    ======================================================== */
 .zyrog-card {
   background: #ffffff;
-  border: 1px solid rgba(89, 13, 34, 0.14);
+  border: 1px solid rgba(6, 43, 47, 0.12);
   transition: border-color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
 }
 .dark .zyrog-card {
-  background: #1d0b11;
-  border: 1px solid rgba(255, 204, 213, 0.14);
+  background: #0A373C;
+  border: 1px solid rgba(232, 241, 239, 0.14);
 }
 
 .neon-card-amber,
@@ -103,9 +90,9 @@
 .neon-card-emerald,
 .neon-card-purple,
 .neon-card-rose {
-  background: #1d0b11;
-  border: 1px solid rgba(255, 179, 193, 0.18);
-  box-shadow: 0 8px 24px rgba(10, 2, 5, 0.35);
+  background: #0A373C;
+  border: 1px solid rgba(232, 241, 239, 0.16);
+  box-shadow: 0 10px 26px rgba(4, 25, 27, 0.35);
   transition: border-color 0.2s ease, transform 0.2s ease;
   position: relative;
 }
@@ -114,117 +101,55 @@
 .neon-card-emerald:hover,
 .neon-card-purple:hover,
 .neon-card-rose:hover {
-  border-color: rgba(255, 143, 163, 0.42);
+  border-color: rgba(242, 166, 59, 0.45);
 }
 
 .neon-btn-amber,
 .neon-btn-cyan,
 .neon-btn-emerald {
-  background: #a4133c;
-  color: #fff0f3;
-  border: 1px solid rgba(255, 179, 193, 0.22);
+  background: #F2A63B;
+  color: #101819;
+  border: 1px solid rgba(242, 166, 59, 0.4);
   box-shadow: none;
   transition: background-color 0.18s ease, transform 0.18s ease;
 }
 .neon-btn-amber:hover,
 .neon-btn-cyan:hover,
 .neon-btn-emerald:hover {
-  background: #c9184a;
-  color: #ffffff;
+  background: #f5b65b;
+  color: #101819;
   box-shadow: none;
 }
 
 .neon-badge-amber {
-  background: rgba(164, 19, 60, 0.18);
-  border: 1px solid rgba(255, 143, 163, 0.32);
-  color: #ffb3c1;
-  box-shadow: none;
+  background: rgba(242, 166, 59, 0.16);
+  border: 1px solid rgba(242, 166, 59, 0.36);
+  color: #F2A63B;
 }
 .neon-badge-emerald {
-  background: rgba(16, 185, 129, 0.14);
-  border: 1px solid rgba(52, 211, 153, 0.3);
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(52, 211, 153, 0.32);
   color: #6ee7b7;
-  box-shadow: none;
 }
 .neon-badge-cyan {
-  background: rgba(201, 24, 74, 0.16);
-  border: 1px solid rgba(255, 179, 193, 0.3);
-  color: #ffccd5;
-  box-shadow: none;
+  background: rgba(108, 92, 231, 0.18);
+  border: 1px solid rgba(108, 92, 231, 0.38);
+  color: #d6d1fb;
 }
 .neon-badge-purple {
-  background: rgba(128, 15, 47, 0.24);
-  border: 1px solid rgba(255, 179, 193, 0.3);
-  color: #ffb3c1;
-  box-shadow: none;
+  background: rgba(108, 92, 231, 0.22);
+  border: 1px solid rgba(108, 92, 231, 0.42);
+  color: #e4e0ff;
 }
 
-/* ========================================================
-   2D PERFUME BOTTLE & MIST SPRAY MICRO-INTERACTION
-   Compositor-only (transform + opacity)
-   ======================================================== */
-@keyframes zyrogMistPuff {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) scale(0.35);
-  }
-  20% {
-    opacity: 0.78;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(var(--mist-tx, 26px), var(--mist-ty, -18px), 0) scale(2.1);
-  }
-}
-
-@keyframes zyrogBottlePop {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 6px, 0) scale(0.76);
-  }
-  30% {
-    opacity: 1;
-    transform: translate3d(0, -1px, 0) scale(1.04);
-  }
-  70% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(0, -4px, 0) scale(0.92);
-  }
-}
-
-@keyframes zyrogAtomizerPress {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  35% {
-    transform: translateY(2.5px);
-  }
-}
-
-.zyrog-mist-particle {
-  animation: zyrogMistPuff 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
-}
-
-.zyrog-bottle-flash {
-  animation: zyrogBottlePop 580ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
-}
-
-.zyrog-atomizer-press {
-  animation: zyrogAtomizerPress 360ms ease-out forwards;
+/* Catalog card Iris mist sheen */
+.zyrog-card-mist {
+  background: radial-gradient(circle at 50% 72%, rgba(108, 92, 231, 0.28), rgba(242, 166, 59, 0.1) 48%, transparent 72%);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .zyrog-mist-particle,
-  .zyrog-bottle-flash,
-  .zyrog-atomizer-press {
-    animation: none !important;
-    opacity: 0 !important;
+  html {
+    scroll-behavior: auto;
   }
 }
 

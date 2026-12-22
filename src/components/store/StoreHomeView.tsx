@@ -1,20 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Banknote,
   Building2,
-  Compass,
   ShieldCheck,
-  Sparkles,
   Truck,
   RefreshCw,
 } from 'lucide-react';
 import { StorefrontProduct, WebsiteConfig } from '../../types/storefront';
-import { HERO_DEFAULT_SET, resolveProductImageSet } from '../../utils/productAssets';
-import { MOOD_FINDER_CARDS } from '../../utils/fragranceCopy';
+import { ScrollStory3D } from './ScrollStory3D';
 import { SculpturalProductCard } from './SculpturalProductCard';
 import { ProductQuickViewModal } from './ProductQuickViewModal';
-import { MistButton } from './MistButton';
+import { ScentFinderWidget } from './ScentFinderWidget';
+import { LineRevealHeading } from './StoreMotion';
 
 interface StoreHomeViewProps {
   config: WebsiteConfig;
@@ -33,33 +32,6 @@ interface StoreHomeViewProps {
 
 export const ProductCard = SculpturalProductCard;
 
-const SCENT_FAMILIES = [
-  {
-    id: 'citrus',
-    title: 'Citrus & Fresh',
-    notes: 'Orange · Mandarin · Sicilian Bergamot · Lemon',
-    desc: 'Crisp luminous openings designed for warm Pakistani afternoons and daily wear.',
-  },
-  {
-    id: 'amber',
-    title: 'Amber & Woody',
-    notes: 'Amber Woods · Cocoa · Dry Woods · Vetiver',
-    desc: 'Warm resinous heartwoods that anchor cleanly on skin into evening.',
-  },
-  {
-    id: 'vanilla',
-    title: 'Fruity & Gourmand',
-    notes: 'Red Berries · Brown Sugar · Vanilla · Caramel',
-    desc: 'Velvety sweet compositions with rich depth and soft sensual warmth.',
-  },
-  {
-    id: 'spicy',
-    title: 'Spiced & Leather',
-    notes: 'Pink Pepper · Cinnamon · Ginger · Leather',
-    desc: 'Confident, commanding extraits crafted for celebrations and after dark.',
-  },
-];
-
 export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
   config,
   products,
@@ -75,15 +47,12 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
   onAddToCart,
 }) => {
   const [quickViewProduct, setQuickViewProduct] = useState<StorefrontProduct | null>(null);
+  const railRef = useRef<HTMLDivElement | null>(null);
 
-  const heroAsset = useMemo(
-    () => resolveProductImageSet(config.heroBannerUrl) || HERO_DEFAULT_SET,
-    [config.heroBannerUrl]
-  );
-
-  const bestSellers = useMemo(() => {
+  const showcaseProducts = useMemo(() => {
     const featured = products.filter((p) => p.isFeatured);
-    return (featured.length > 0 ? featured : products).slice(0, 4);
+    const rest = products.filter((p) => !p.isFeatured);
+    return [...featured, ...rest];
   }, [products]);
 
   const recentlyViewedProducts = useMemo(() => {
@@ -94,107 +63,73 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
       .slice(0, 4);
   }, [recentlyViewedIds, products]);
 
+  const scrollRail = (dir: -1 | 1) => {
+    const el = railRef.current;
+    if (!el) return;
+    el.scrollBy({
+      left: dir * Math.max(300, el.clientWidth * 0.72),
+      behavior: 'smooth',
+    });
+  };
+
   return (
     <div className="w-full">
-      {/* 1. Editorial Hero with One Strong Photo + Shop Perfumes CTA */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10 pb-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          <div className="lg:col-span-6 space-y-6 order-2 lg:order-1">
-            <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#b08d57] font-semibold">
-              {config.heroEyebrow || 'Artisanal Perfumery · Extrait Collection'}
-            </p>
-            <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-semibold leading-[1.08] text-[#1c1114] dark:text-[#fff0f3]">
-              {config.heroHeadline || 'Presence distilled into glass.'}
-            </h1>
-            <p className="text-base leading-relaxed text-[#1c1114]/80 dark:text-[#ffccd5]/85 max-w-xl">
-              {config.heroSubheadline ||
-                'Concentrated extraits bottled fresh in 18ML, 30ML, and 50ML flacons with nationwide Cash on Delivery across Pakistan.'}
-            </p>
+      {/* 1. Interactive 3D Scroll Story (Arrival -> Top -> Heart -> Base -> Choose) */}
+      <ScrollStory3D config={config} products={products} onNavigate={onNavigate} />
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <MistButton
-                variant="primary"
-                onClick={() => onNavigate('/shop')}
-                className="min-h-[48px] px-7 rounded-xl text-xs font-semibold uppercase tracking-[0.16em]"
-              >
-                <span>Shop perfumes</span>
-                <ArrowRight className="w-4 h-4" />
-              </MistButton>
-              <button
-                type="button"
-                onClick={() => onNavigate('/scent-finder')}
-                className="min-h-[48px] px-6 rounded-xl border border-[#590d22]/25 dark:border-[#ffccd5]/25 hover:border-[#590d22] text-xs font-semibold uppercase tracking-[0.14em] text-[#590d22] dark:text-[#fff0f3] inline-flex items-center gap-2 transition-colors cursor-pointer"
-              >
-                <Compass className="w-4 h-4 text-[#b08d57]" />
-                <span>Scent Finder</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4 pt-4 border-t border-[#590d22]/10 dark:border-[#ffccd5]/12 text-xs">
-              <div>
-                <p className="font-mono font-semibold text-[#590d22] dark:text-[#ffccd5]">18 · 30 · 50ML</p>
-                <p className="text-[#1c1114]/65 dark:text-[#ffccd5]/65 mt-0.5">Three flacon sizes</p>
-              </div>
-              <div>
-                <p className="font-mono font-semibold text-[#590d22] dark:text-[#ffccd5]">From Rs. 619</p>
-                <p className="text-[#1c1114]/65 dark:text-[#ffccd5]/65 mt-0.5">Official house pricing</p>
-              </div>
-              <div>
-                <p className="font-mono font-semibold text-[#590d22] dark:text-[#ffccd5]">Pakistan COD</p>
-                <p className="text-[#1c1114]/65 dark:text-[#ffccd5]/65 mt-0.5">
-                  Free above Rs. {Number(config.freeShippingThresholdPkr || 4000).toLocaleString()}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-6 order-1 lg:order-2">
-            <div className="relative rounded-2xl overflow-hidden bg-[#f9f1f3] dark:bg-[#220d14] border border-[#590d22]/10 dark:border-[#ffccd5]/12 aspect-[16/10] sm:aspect-[4/3]">
-              <img
-                src={heroAsset.src}
-                srcSet={heroAsset.srcSet}
-                sizes="(max-width: 1024px) 100vw, 50vw"
-                width={heroAsset.width}
-                height={heroAsset.height}
-                alt="ZYROG Signature Perfume Collection"
-                fetchPriority="high"
-                decoding="async"
-                className="w-full h-full object-cover object-center"
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Best Sellers */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8 border-t border-[#590d22]/10 dark:border-[#ffccd5]/10">
+      {/* 2. Large Horizontal Product Showcase */}
+      <section
+        id="home-collection"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-8"
+      >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#b08d57] font-semibold">
-              House Favorites
+          <div className="space-y-2 max-w-2xl">
+            <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#0E5960] font-semibold">
+              The House Lineup
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1c1114] dark:text-[#fff0f3]">
-              Best Sellers
-            </h2>
+            <LineRevealHeading
+              as="h2"
+              lines={['Extracts crafted for', 'lasting presence.']}
+              className="text-3xl sm:text-5xl font-semibold leading-[1.08] text-[#101819]"
+            />
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('/shop')}
-            className="min-h-[44px] inline-flex items-center gap-2 px-5 rounded-xl border border-[#590d22]/20 dark:border-[#ffccd5]/20 text-xs font-semibold uppercase tracking-[0.14em] text-[#590d22] dark:text-[#fff0f3] hover:border-[#590d22] cursor-pointer self-start sm:self-auto"
-          >
-            <span>View All {products.length || 8} Perfumes</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => scrollRail(-1)}
+              aria-label="Scroll showcase left"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#062B2F]/18 hover:border-[#6C5CE7] text-[#062B2F] flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollRail(1)}
+              aria-label="Scroll showcase right"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#062B2F]/18 hover:border-[#6C5CE7] text-[#062B2F] flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('/shop')}
+              className="min-h-[44px] px-5 rounded-xl bg-[#F2A63B] hover:bg-[#f5b459] text-[#101819] text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <span>View Catalog</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {error ? (
-          <div className="rounded-2xl p-8 text-center border border-red-300 bg-red-50 dark:bg-red-950/30 space-y-3">
-            <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
+          <div className="rounded-2xl p-8 text-center border border-red-300 bg-white space-y-3">
+            <p className="text-sm text-red-800">{error}</p>
             {onRetry && (
               <button
                 type="button"
                 onClick={onRetry}
-                className="min-h-[44px] px-5 rounded-xl bg-[#590d22] text-white text-xs font-semibold uppercase tracking-wider cursor-pointer inline-flex items-center gap-2"
+                className="min-h-[44px] px-5 rounded-xl bg-[#F2A63B] text-[#101819] text-xs font-semibold uppercase tracking-wider cursor-pointer inline-flex items-center gap-2"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>Try Again</span>
@@ -202,44 +137,49 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
             )}
           </div>
         ) : isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="rounded-2xl p-3 bg-white dark:bg-[#1a0910] border border-[#590d22]/10 space-y-4 animate-pulse">
-                <div className="aspect-[4/5] rounded-xl bg-[#f9f1f3] dark:bg-[#2a0f18]" />
-                <div className="h-6 w-2/3 bg-[#f9f1f3] dark:bg-[#2a0f18] rounded" />
-                <div className="h-4 w-full bg-[#f9f1f3] dark:bg-[#2a0f18] rounded" />
-                <div className="h-11 w-full bg-[#f9f1f3] dark:bg-[#2a0f18] rounded-xl" />
+          <div className="flex gap-6 overflow-hidden">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="w-[82vw] sm:w-[46vw] lg:w-[31%] shrink-0 rounded-3xl p-4 bg-white border border-[#062B2F]/12 space-y-4 animate-pulse"
+              >
+                <div className="aspect-[4/5] rounded-2xl bg-[#DCE8E5]" />
+                <div className="h-6 w-2/3 bg-[#DCE8E5] rounded" />
+                <div className="h-12 w-full bg-[#DCE8E5] rounded-xl" />
               </div>
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {bestSellers.map((prod, idx) => (
-              <SculpturalProductCard
+          <div
+            ref={railRef}
+            className="flex gap-6 overflow-x-auto snap-x snap-mandatory pb-4 no-scrollbar"
+          >
+            {showcaseProducts.map((prod, idx) => (
+              <div
                 key={prod.id}
-                product={prod}
-                priorityImage={idx < 2}
-                isWishlisted={wishlistIds.includes(prod.id)}
-                onToggleWishlist={onToggleWishlist}
-                isCompared={compareIds.includes(prod.id)}
-                onToggleCompare={onToggleCompare}
-                onNavigate={onNavigate}
-                onAddToCart={onAddToCart}
-                onQuickView={setQuickViewProduct}
-              />
+                className="w-[84vw] sm:w-[340px] lg:w-[360px] shrink-0 snap-start"
+              >
+                <SculpturalProductCard
+                  product={prod}
+                  priorityImage={idx < 3}
+                  isWishlisted={wishlistIds.includes(prod.id)}
+                  onToggleWishlist={onToggleWishlist}
+                  isCompared={compareIds.includes(prod.id)}
+                  onToggleCompare={onToggleCompare}
+                  onNavigate={onNavigate}
+                  onAddToCart={onAddToCart}
+                  onQuickView={setQuickViewProduct}
+                />
+              </div>
             ))}
           </div>
         )}
       </section>
 
-      {/* Recently Viewed Strip (when customer has explored products) */}
+      {/* Recently Viewed Strip (if any) */}
       {recentlyViewedProducts.length > 0 && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1c1114] dark:text-[#fff0f3]">
-              Recently Viewed
-            </h2>
-          </div>
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-14 space-y-6">
+          <h2 className="font-serif text-3xl font-semibold text-[#101819]">Recently Viewed</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {recentlyViewedProducts.map((prod) => (
               <SculpturalProductCard
@@ -258,138 +198,102 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
         </section>
       )}
 
-      {/* 3. Shop by Occasion */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8 border-t border-[#590d22]/10 dark:border-[#ffccd5]/10">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#b08d57] font-semibold">
-              Tailored Selection
-            </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1c1114] dark:text-[#fff0f3]">
-              Shop by Occasion
-            </h2>
+      {/* 3. Deep Teal Scent Finder Dark Section */}
+      <section className="w-full bg-[#062B2F] text-[#E8F1EF] py-14 sm:py-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-2 max-w-2xl">
+              <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#F2A63B] font-semibold">
+                Scent Finder
+              </p>
+              <LineRevealHeading
+                as="h2"
+                lines={['Find your signature', 'in three choices.']}
+                className="text-3xl sm:text-5xl font-semibold leading-[1.08] text-[#E8F1EF]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/scent-finder')}
+              className="min-h-[44px] px-5 rounded-xl border border-[#E8F1EF]/25 hover:border-[#F2A63B] text-xs font-semibold uppercase tracking-[0.14em] text-[#E8F1EF] inline-flex items-center gap-2 cursor-pointer self-start sm:self-auto transition-colors"
+            >
+              <span>Full Scent Finder</span>
+              <ArrowRight className="w-4 h-4 text-[#F2A63B]" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('/scent-finder')}
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-xl bg-[#f9f1f3] dark:bg-[#240d15] text-xs font-semibold text-[#590d22] dark:text-[#ffccd5] hover:bg-[#590d22] hover:text-white transition-colors cursor-pointer self-start sm:self-auto"
-          >
-            <Compass className="w-4 h-4" />
-            <span>Take 4-Question Scent Finder</span>
-          </button>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {MOOD_FINDER_CARDS.map((card) => (
-            <button
-              key={card.id}
-              type="button"
-              onClick={() => onNavigate(`/shop?occasion=${encodeURIComponent(card.id)}`)}
-              className="text-left p-6 rounded-2xl bg-white dark:bg-[#1a0910] border border-[#590d22]/12 dark:border-[#ffccd5]/12 hover:border-[#590d22] transition-colors cursor-pointer flex flex-col justify-between gap-4 min-h-[168px]"
-            >
-              <div className="space-y-2">
-                <h3 className="font-serif text-2xl font-semibold text-[#1c1114] dark:text-[#fff0f3]">
-                  {card.label}
-                </h3>
-                <p className="text-sm leading-relaxed text-[#1c1114]/75 dark:text-[#ffccd5]/80">
-                  {card.subtitle}
-                </p>
-              </div>
-              <div className="flex items-center justify-between text-xs font-mono text-[#590d22] dark:text-[#ff8fa3] pt-2 border-t border-[#590d22]/8">
-                <span>{card.hint}</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </div>
-            </button>
-          ))}
+          <ScentFinderWidget
+            products={products}
+            onNavigate={onNavigate}
+            onAddToCart={onAddToCart}
+          />
         </div>
       </section>
 
-      {/* 4. Scent Families */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8 border-t border-[#590d22]/10 dark:border-[#ffccd5]/10">
-        <div className="space-y-1.5 max-w-xl">
-          <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#b08d57] font-semibold">
-            Olfactory Profiles
-          </p>
-          <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1c1114] dark:text-[#fff0f3]">
-            Explore Scent Families
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {SCENT_FAMILIES.map((fam) => (
-            <button
-              key={fam.id}
-              type="button"
-              onClick={() => onNavigate(`/shop?note=${encodeURIComponent(fam.id)}`)}
-              className="text-left p-6 rounded-2xl bg-[#f9f1f3] dark:bg-[#1e0a12] border border-[#590d22]/10 dark:border-[#ffccd5]/12 hover:border-[#590d22] transition-colors cursor-pointer flex flex-col justify-between gap-3"
-            >
-              <div className="space-y-2">
-                <h3 className="font-serif text-2xl font-semibold text-[#590d22] dark:text-[#fff0f3]">
-                  {fam.title}
-                </h3>
-                <p className="text-xs font-mono text-[#590d22]/80 dark:text-[#ffb3c1]">{fam.notes}</p>
-                <p className="text-sm text-[#1c1114]/75 dark:text-[#ffccd5]/75 leading-relaxed">
-                  {fam.desc}
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#590d22] dark:text-[#ff8fa3] pt-2">
-                <span>Browse family</span>
-                <ArrowRight className="w-4 h-4" />
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* 5. Delivery & Payment Information */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 border-t border-[#590d22]/10 dark:border-[#ffccd5]/10">
-        <div className="rounded-2xl bg-[#590d22] dark:bg-[#1c0810] text-[#fff0f3] p-6 sm:p-10 space-y-8">
+      {/* 4. Delivery & Payment Information */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 sm:pt-20">
+        <div className="rounded-3xl bg-[#F5FAF9] border border-[#062B2F]/12 p-6 sm:p-10 space-y-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-2 max-w-xl">
-              <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#d9c39e]">
+              <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#0E5960] font-semibold">
                 Nationwide Delivery &amp; Payment
               </p>
-              <h2 className="font-serif text-3xl sm:text-4xl font-semibold">
-                Delivered Fresh Across Pakistan
-              </h2>
+              <LineRevealHeading
+                as="h2"
+                lines={['Delivered fresh across', 'all cities in Pakistan.']}
+                className="text-3xl sm:text-4xl font-semibold text-[#101819]"
+              />
             </div>
             <button
               type="button"
               onClick={() => onNavigate('/shipping')}
-              className="min-h-[44px] inline-flex items-center gap-2 px-5 rounded-xl border border-[#ffccd5]/30 text-xs font-semibold uppercase tracking-[0.14em] text-[#fff0f3] hover:bg-white/10 cursor-pointer self-start md:self-auto"
+              className="min-h-[44px] inline-flex items-center gap-2 px-5 rounded-xl bg-[#062B2F] hover:bg-[#0E5960] text-xs font-semibold uppercase tracking-[0.14em] text-[#E8F1EF] cursor-pointer self-start md:self-auto transition-colors"
             >
               <span>Shipping Details</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-4 h-4 text-[#F2A63B]" />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {[
               {
                 Icon: Truck,
                 title: 'Nationwide Shipping',
-                desc: `Flat Rs. ${Number(config.shippingFeePkr || 250).toLocaleString()} delivery — complimentary on orders above Rs. ${Number(config.freeShippingThresholdPkr || 4000).toLocaleString()}.`,
+                desc: `Flat Rs. ${Number(config.shippingFeePkr || 250).toLocaleString()} delivery — complimentary on orders above Rs. ${Number(
+                  config.freeShippingThresholdPkr || 4000
+                ).toLocaleString()}.`,
               },
               {
                 Icon: Banknote,
                 title: 'Cash on Delivery',
-                desc: config.codEnabled !== false ? 'Pay conveniently in cash when your sealed parcel arrives at your doorstep.' : 'Standard courier dispatch.',
+                desc:
+                  config.codEnabled !== false
+                    ? 'Pay in cash when your sealed flacon arrives at your doorstep.'
+                    : 'Standard courier dispatch.',
               },
               {
                 Icon: Building2,
                 title: 'Direct Bank Transfer',
-                desc: config.bankTransferEnabled !== false ? 'Direct Pakistani bank transfer details shared cleanly upon checkout.' : 'Pre-paid dispatch supported.',
+                desc:
+                  config.bankTransferEnabled !== false
+                    ? 'Pakistani bank account transfer instructions shown cleanly at checkout.'
+                    : 'Pre-paid dispatch supported.',
               },
               {
                 Icon: ShieldCheck,
-                title: '7-Day Verified Receipt Care',
-                desc: 'Every purchase carries an official order / QR receipt number for verification or unopened exchange.',
+                title: '7-Day Verified QR Care',
+                desc: 'Every purchase includes an official order & QR receipt number for unopened exchanges.',
               },
             ].map(({ Icon, title, desc }) => (
-              <div key={title} className="rounded-xl p-5 bg-[#470a1b] dark:bg-[#260c16] border border-[#ffccd5]/12 space-y-2">
-                <Icon className="w-5 h-5 text-[#d9c39e]" />
-                <h3 className="font-serif text-xl font-semibold text-white">{title}</h3>
-                <p className="text-sm text-[#ffccd5]/85 leading-relaxed">{desc}</p>
+              <div
+                key={title}
+                className="rounded-2xl p-5 bg-white border border-[#062B2F]/10 space-y-2.5"
+              >
+                <div className="w-10 h-10 rounded-xl bg-[#E8F1EF] flex items-center justify-center">
+                  <Icon className="w-5 h-5 text-[#062B2F]" />
+                </div>
+                <h3 className="font-serif text-xl font-semibold text-[#101819]">{title}</h3>
+                <p className="text-sm text-[#101819]/75 leading-relaxed">{desc}</p>
               </div>
             ))}
           </div>

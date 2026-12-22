@@ -119,7 +119,7 @@ export function playSpray() {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
-    const length = Math.floor(ctx.sampleRate * 0.4);
+    const length = Math.floor(ctx.sampleRate * 0.45);
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
@@ -132,8 +132,8 @@ export function playSpray() {
     filter.type = 'highpass';
     filter.frequency.value = 3500;
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(0.18, now + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+    gain.gain.exponentialRampToValueAtTime(0.2, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
     source.connect(filter).connect(gain).connect(ctx.destination);
     source.start();
   } catch {

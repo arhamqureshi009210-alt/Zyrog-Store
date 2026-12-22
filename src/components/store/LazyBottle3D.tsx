@@ -11,12 +11,12 @@ interface LazyBottle3DProps {
   product: StorefrontProduct;
   selectedMl?: number;
   onSelectMl?: (ml: number) => void;
-  isDark?: boolean;
   className?: string;
   showControls?: boolean;
   compact?: boolean;
   mistTrigger?: number;
   defaultOpen?: boolean;
+  layoutId?: string;
 }
 
 export function shouldUseStillFallback(): boolean {
@@ -36,19 +36,19 @@ export function shouldUseStillFallback(): boolean {
 }
 
 /**
- * Dynamically imports Three.js 3D bottle viewer only when explicitly activated on capable devices.
+ * Dynamically imports Three.js 3D bottle viewer only when activated on capable devices.
  * Automatically renders a crisp still photograph/flacon for slow connections, low-end devices, or reduced motion.
  */
 export const LazyBottle3D: React.FC<LazyBottle3DProps> = ({
   product,
   selectedMl = 50,
   onSelectMl,
-  isDark = false,
   className = '',
   showControls = true,
   compact = false,
   mistTrigger = 0,
   defaultOpen = false,
+  layoutId,
 }) => {
   const [fallbackOnly, setFallbackOnly] = useState(true);
   const [active3D, setActive3D] = useState(false);
@@ -64,14 +64,14 @@ export const LazyBottle3D: React.FC<LazyBottle3DProps> = ({
   if (!active3D || fallbackOnly) {
     return (
       <div className={`relative w-full h-full overflow-hidden group ${className}`}>
-        <ProductVisual product={product} priority />
+        <ProductVisual product={product} priority layoutId={layoutId} />
         {!fallbackOnly && (
           <button
             type="button"
             onClick={() => setActive3D(true)}
-            className="absolute bottom-4 right-4 z-10 inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-lg bg-[#fffbfa]/95 dark:bg-[#19080e]/95 border border-[#590d22]/25 dark:border-[#ffccd5]/25 text-[#590d22] dark:text-[#fff0f3] text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#590d22] hover:text-white transition-colors cursor-pointer shadow-sm"
+            className="absolute bottom-4 right-4 z-10 inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#062B2F]/92 border border-[#F2A63B]/50 text-[#E8F1EF] text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#F2A63B] hover:text-[#101819] transition-colors cursor-pointer shadow-sm"
           >
-            <Box className="w-4 h-4" />
+            <Box className="w-4 h-4 text-[#F2A63B] group-hover:text-current" />
             <span>Inspect in 3D</span>
           </button>
         )}
@@ -84,10 +84,10 @@ export const LazyBottle3D: React.FC<LazyBottle3DProps> = ({
       <Suspense
         fallback={
           <div className="relative w-full h-full">
-            <ProductVisual product={product} priority />
-            <div className="absolute inset-0 flex items-center justify-center bg-[#19080e]/35">
-              <span className="px-4 py-2 rounded-lg bg-[#19080e] text-[#fff0f3] text-xs font-medium tracking-wider uppercase">
-                Loading 3D Studio...
+            <ProductVisual product={product} priority layoutId={layoutId} />
+            <div className="absolute inset-0 flex items-center justify-center bg-[#062B2F]/55">
+              <span className="px-4 py-2 rounded-xl bg-[#062B2F] border border-[#E8F1EF]/20 text-[#E8F1EF] text-xs font-medium tracking-wider uppercase">
+                Loading 3D Flacon...
               </span>
             </div>
           </div>
@@ -97,7 +97,6 @@ export const LazyBottle3D: React.FC<LazyBottle3DProps> = ({
           product={product}
           selectedMl={selectedMl}
           onSelectMl={onSelectMl}
-          isDark={isDark}
           showControls={showControls}
           compact={compact}
           mistTrigger={mistTrigger}
@@ -106,7 +105,7 @@ export const LazyBottle3D: React.FC<LazyBottle3DProps> = ({
       <button
         type="button"
         onClick={() => setActive3D(false)}
-        className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg bg-[#fffbfa]/95 dark:bg-[#19080e]/95 border border-[#590d22]/20 dark:border-[#ffccd5]/20 text-[#1c1114] dark:text-[#fff0f3] text-xs font-medium hover:border-[#590d22] transition-colors cursor-pointer"
+        className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-[#E8F1EF]/95 border border-[#062B2F]/20 text-[#062B2F] text-xs font-semibold hover:bg-[#F2A63B] hover:text-[#101819] transition-colors cursor-pointer"
       >
         <Eye className="w-3.5 h-3.5" />
         <span>Studio Photo</span>

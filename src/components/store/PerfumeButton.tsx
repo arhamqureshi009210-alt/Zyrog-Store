@@ -1,123 +1,157 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { playSpray } from '../../utils/audioFeedback';
+import { useStoreMotion } from './StoreMotion';
 
-type MistParticle = {
-  x: string;
-  y: string;
-  s: string;
-  delay: string;
-};
-
-type MistBurst = {
-  id: number;
-  particles: MistParticle[];
-};
+const PILL =
+  'M36 118 L184 118 C198 118 210 130 210 144 C210 158 198 170 184 170 L36 170 C22 170 10 158 10 144 C10 130 22 118 36 118 Z';
+const BOTTLE =
+  'M84 72 L136 72 C148 72 158 84 158 98 C158 150 154 170 136 170 L84 170 C66 170 62 150 62 98 C62 84 72 72 84 72 Z';
 
 type Props = {
   label?: string;
   onClick?: () => void;
   disabled?: boolean;
   className?: string;
-  ariaLabel?: string;
+  compact?: boolean;
+  dropToBag?: boolean;
 };
-
-function createMistParticles(): MistParticle[] {
-  return Array.from({ length: 22 }, () => ({
-    x: `${30 + Math.random() * 80}px`,
-    y: `${-40 + Math.random() * 60}px`,
-    s: `${4 + Math.random() * 10}px`,
-    delay: `${Math.random() * 0.12}s`,
-  }));
-}
 
 export default function PerfumeButton({
   label = 'Add to bag',
   onClick,
   disabled,
   className = '',
-  ariaLabel,
+  compact = false,
+  dropToBag = true,
 }: Props) {
-  const [bursts, setBursts] = useState<MistBurst[]>([]);
-  const nextId = useRef(0);
+  const [hover, setHover] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [burst, setBurst] = useState(0);
+  const lock = useRef(false);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
   const timersRef = useRef<number[]>([]);
+  const reduced = useReducedMotion();
+  const { triggerDropToBag } = useStoreMotion();
+
+  const open = !disabled && (hover || busy);
+  const t = { duration: reduced ? 0 : 0.5, ease: [0.65, 0, 0.35, 1] as const };
 
   useEffect(() => {
     return () => {
-      timersRef.current.forEach((timerId) => window.clearTimeout(timerId));
+      timersRef.current.forEach((id) => window.clearTimeout(id));
       timersRef.current = [];
     };
   }, []);
 
-  const handleClick = () => {
-    if (disabled) return;
-    const id = nextId.current++;
-    const particles = createMistParticles();
-    setBursts((b) => [...b, { id, particles }]);
-    const timerId = window.setTimeout(() => {
-      setBursts((b) => b.filter((x) => x.id !== id));
-      timersRef.current = timersRef.current.filter((t) => t !== timerId);
-    }, 900);
-    timersRef.current.push(timerId);
-    playSpray();
+  const click = () => {
+    if (disabled || lock.current) return;
+    lock.current = true;
     onClick?.();
+    if (dropToBag) {
+      triggerDropToBag(buttonRef.current);
+    }
+    setBusy(true);
+
+    const sprayTimer = window.setTimeout(
+      () => {
+        setBurst((b) => b + 1);
+        playSpray();
+      },
+      open || reduced ? 0 : 480
+    );
+    const unlockTimer = window.setTimeout(() => {
+      setBusy(false);
+      lock.current = false;
+    }, 1500);
+    timersRef.current.push(sprayTimer, unlockTimer);
   };
 
+  const fontSize = label.length > 16 ? 13 : label.length > 12 ? 14.5 : 16;
+
   return (
-    <>
-      <style href="zyrog-perfume-button" precedence="default">
-        {css}
-      </style>
-      <button
-        type="button"
-        className={`pb ${bursts.length ? 'pb-spray' : ''} ${className}`.trim()}
-        onClick={handleClick}
-        disabled={disabled}
-        aria-label={ariaLabel}
+    <button
+      ref={buttonRef}
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={click}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(true)}
+      onPointerLeave={() => setHover(false)}
+      onFocus={(e) => setHover(e.currentTarget.matches(':focus-visible'))}
+      onBlur={() => setHover(false)}
+      className={`cursor-pointer select-none touch-manipulation rounded-2xl focus-visible:outline-2 focus-visible:outline-[#6C5CE7] focus-visible:outline-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+    >
+      <svg
+        width={compact ? 156 : 220}
+        height={compact ? 74 : 180}
+        viewBox={compact ? '0 82 220 96' : '0 0 220 180'}
+        overflow="visible"
+        aria-hidden="true"
+        className="block max-w-full h-auto overflow-visible"
       >
-        <span className="pb-cap" aria-hidden="true" />
-        <span className="pb-neck" aria-hidden="true" />
-        <span className="pb-body">{label}</span>
-        {bursts.map((burst) => (
-          <span key={burst.id} className="pb-mist" aria-hidden="true">
-            {burst.particles.map((p, i) => (
-              <i
-                key={i}
-                style={
-                  {
-                    '--x': p.x,
-                    '--y': p.y,
-                    '--s': p.s,
-                    animationDelay: p.delay,
-                  } as CSSProperties
-                }
-              />
-            ))}
-          </span>
-        ))}
-      </button>
-    </>
+        <motion.g initial={false} animate={{ opacity: open ? 1 : 0, y: open ? 0 : 60 }} transition={t}>
+          <rect x="96" y="56" width="28" height="18" fill="#9FB5B3" />
+          <motion.g animate={{ y: burst && busy ? [0, 6, 0] : 0 }} transition={{ duration: 0.25 }}>
+            <rect x="90" y="32" width="40" height="25" rx="5" fill="#F2A63B" />
+            <circle cx="126" cy="43" r="3" fill="#101819" />
+          </motion.g>
+        </motion.g>
+        <motion.path
+          initial={false}
+          animate={{ d: open ? BOTTLE : PILL, fill: open ? '#0E5960' : '#062B2F' }}
+          transition={t}
+          stroke="#F2A63B"
+          strokeWidth="2"
+        />
+        <motion.text
+          x="110"
+          y="149"
+          textAnchor="middle"
+          fill="#E8F1EF"
+          fontSize={fontSize}
+          fontWeight="600"
+          fontFamily="Manrope, system-ui, sans-serif"
+          initial={false}
+          animate={{ opacity: open ? 0 : 1 }}
+          transition={t}
+        >
+          {label}
+        </motion.text>
+        <motion.g initial={false} animate={{ opacity: open ? 1 : 0 }} transition={t}>
+          <rect x="78" y="108" width="64" height="32" rx="3" fill="#E8F1EF" />
+          <text
+            x="110"
+            y="129"
+            textAnchor="middle"
+            fill="#062B2F"
+            fontSize="14"
+            fontWeight="700"
+            fontFamily="Bodoni Moda, Georgia, serif"
+          >
+            ZYROG
+          </text>
+        </motion.g>
+        {busy &&
+          burst > 0 &&
+          !reduced &&
+          Array.from({ length: 30 }, (_, i) => (
+            <motion.circle
+              key={`${burst}-${i}`}
+              cx="132"
+              cy="43"
+              fill="#6C5CE7"
+              initial={{ r: 1, opacity: 0.9, x: 0, y: 0 }}
+              animate={{
+                r: 3 + (i % 5) * 2,
+                opacity: 0,
+                x: 40 + ((i * 37) % 90),
+                y: ((i * 53) % 80) - 45,
+              }}
+              transition={{ duration: 0.8, delay: (i % 6) * 0.025, ease: 'easeOut' }}
+            />
+          ))}
+      </svg>
+    </button>
   );
 }
-
-const css = `
-.pb{position:relative;width:220px;max-width:100%;height:140px;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;flex-shrink:0}
-.pb:disabled{opacity:.5;cursor:not-allowed}
-.pb span{position:absolute;pointer-events:none}
-.pb-body,.pb-neck,.pb-cap{left:50%;transform:translateX(-50%);transition:all .45s cubic-bezier(.65,0,.35,1)}
-.pb-body{bottom:0;width:100%;max-width:210px;height:52px;border-radius:26px;padding:0 14px;display:grid;place-items:center;text-align:center;line-height:1.15;
-  background:linear-gradient(135deg,#800f2f,#590d22 60%,#3a0816);color:#fff8f0;
-  font:600 14px system-ui,sans-serif;box-shadow:inset 8px 0 12px -8px #ffffff80}
-.pb-neck{bottom:30px;width:30px;height:12px;background:#c9a45c;opacity:0}
-.pb-cap{bottom:20px;width:40px;height:28px;border-radius:6px 6px 2px 2px;opacity:0;
-  background:linear-gradient(90deg,#8a6a2f,#f1d99a,#8a6a2f)}
-.pb:is(:hover,:focus-visible,.pb-spray):not(:disabled) .pb-body{width:88px;height:92px;border-radius:22px 22px 16px 16px;padding:0 8px;font-size:12px}
-.pb:is(:hover,:focus-visible,.pb-spray):not(:disabled) .pb-neck{bottom:92px;opacity:1}
-.pb:is(:hover,:focus-visible,.pb-spray):not(:disabled) .pb-cap{bottom:104px;opacity:1}
-.pb:focus-visible{outline:2px solid #c9a45c;outline-offset:4px;border-radius:12px}
-.pb-mist{left:calc(50% + 20px);top:18px}
-.pb-mist i{position:absolute;width:var(--s);height:var(--s);border-radius:50%;opacity:0;
-  background:radial-gradient(circle,#d9a3b3,transparent 70%);animation:pb-puff .75s ease-out forwards}
-@keyframes pb-puff{15%{opacity:1}100%{transform:translate(var(--x),var(--y)) scale(2.2);opacity:0}}
-@media (max-width:420px){.pb{width:158px}.pb-body{max-width:158px;font-size:12.5px;padding:0 10px}}
-@media (prefers-reduced-motion:reduce){.pb span,.pb i{transition:none!important}.pb-mist{display:none}}
-`;
