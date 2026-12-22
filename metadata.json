@@ -1,0 +1,6 @@
+{
+  "name": "L'Atelier Fragrance POS",
+  "description": "Haute Parfumerie Point of Sale & Clienteling Terminal with olfactory pyramid tracking, custom decanting, and register operations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

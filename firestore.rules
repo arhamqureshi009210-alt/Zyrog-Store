@@ -1,0 +1,172 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------
+    // Authentication & RBAC Helpers (fail-closed, verified email required)
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function hasActiveProfile() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc().data.get('isActive', true) == true;
+    }
+
+    function isAdmin() {
+      return hasActiveProfile() && userDoc().data.role == 'ADMIN';
+    }
+
+    function isStaffOrAdmin() {
+      return hasActiveProfile()
+        && (userDoc().data.role == 'ADMIN' || userDoc().data.role == 'STAFF');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function validText(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // ------------------------------------------------------------------
+    // Public Luxury Storefront (Read-only public, Admin-only writes)
+    // ------------------------------------------------------------------
+    match /storefrontProducts/{productId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && validText(request.resource.data.get('name', ''), 120)
+        && validText(request.resource.data.get('slug', ''), 120)
+        && validText(request.resource.data.get('description', ''), 2000)
+        && request.resource.data.get('sizes', []).size() <= 10;
+      allow delete: if isAdmin();
+    }
+
+    match /mlSizes/{sizeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /settings/{settingId} {
+      // Only website_config is public; internal POS business settings stay Staff/Admin
+      allow read: if settingId == 'website_config' || isStaffOrAdmin();
+      allow write: if isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Internal POS Catalog & Inventory (NEVER expose costPerMl publicly)
+    // ------------------------------------------------------------------
+    match /fragrances/{fragranceId} {
+      allow read: if isStaffOrAdmin();
+      allow create, update: if isAdmin()
+        && validText(request.resource.data.get('name', ''), 120);
+      allow delete: if isAdmin();
+    }
+
+    match /bottles/{bottleId} {
+      allow read: if isStaffOrAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /inventoryTransactions/{txId} {
+      allow read: if isStaffOrAdmin();
+      allow create: if isStaffOrAdmin();
+      allow update, delete: if false; // Immutable audit ledger
+    }
+
+    // ------------------------------------------------------------------
+    // Customer PII & Sales (Strictly Staff / Admin)
+    // ------------------------------------------------------------------
+    match /customers/{customerId} {
+      allow read, create, update: if isStaffOrAdmin()
+        && validText(request.resource.data.get('name', ''), 120)
+        && validText(request.resource.data.get('phone', ''), 40);
+      allow delete: if isAdmin();
+    }
+
+    match /sales/{saleId} {
+      allow read: if isStaffOrAdmin();
+      allow create: if isStaffOrAdmin()
+        && request.resource.data.get('grandTotal', 0) >= 0;
+      allow update, delete: if isAdmin();
+    }
+
+    match /saleItems/{itemId} {
+      allow read, create: if isStaffOrAdmin();
+      allow update, delete: if isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Online Orders (Server API handles public creation & stock deduction;
+    // direct Firestore read limited to owner or Staff/Admin)
+    // ------------------------------------------------------------------
+    match /onlineOrders/{orderId} {
+      allow read: if isStaffOrAdmin()
+        || (isSignedIn() && resource.data.customerUserId == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.customerUserId == request.auth.uid
+        && request.resource.data.status == 'Pending'
+        && request.resource.data.get('items', []).size() <= 25
+        && validText(request.resource.data.get('shippingAddress', ''), 400);
+      allow update: if isStaffOrAdmin()
+        && request.resource.data.status in [
+          'Pending', 'Confirmed', 'Preparing', 'Ready', 'Shipped', 'Delivered', 'Cancelled'
+        ];
+      allow delete: if isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Admin-Only Financial & Operational Records
+    // ------------------------------------------------------------------
+    match /expenses/{expenseId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /purchases/{purchaseId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /suppliers/{supplierId} {
+      allow read, write: if isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Users & Privilege Escalation Protection
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      // Self-registration strictly locks role to CUSTOMER
+      allow create: if isOwner(userId)
+        && request.resource.data.role == 'CUSTOMER'
+        && validText(request.resource.data.get('fullName', ''), 120)
+        && validText(request.resource.data.get('email', ''), 160);
+      // Users can update display name only; NEVER their own role or isActive flag
+      allow update: if isAdmin()
+        || (isOwner(userId)
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.isActive == resource.data.isActive);
+      allow delete: if isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Append-Only Audit Logs (Admin read only)
+    // ------------------------------------------------------------------
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isStaffOrAdmin();
+      allow update, delete: if false;
+    }
+
+    // Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

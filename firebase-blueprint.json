@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "Setting": {
+      "title": "Business & Website Settings",
+      "description": "Public storefront configuration (website_config) and internal business POS settings.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string" },
+        "heroHeadline": { "type": "string" },
+        "shippingFeePkr": { "type": "number" },
+        "freeShippingThresholdPkr": { "type": "number" },
+        "updatedAt": { "type": "string" }
+      }
+    },
+    "StorefrontProduct": {
+      "title": "Storefront Perfume Product",
+      "description": "Public luxury perfume catalog items linked to internal fragrance oil inventory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "slug": { "type": "string" },
+        "fragranceId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "collectionType": { "type": "string", "enum": ["signature", "men", "women", "unisex"] },
+        "topNotes": { "type": "array" },
+        "baseNotes": { "type": "array" },
+        "sizes": { "type": "array" },
+        "isAvailable": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" }
+      },
+      "required": ["name", "slug", "fragranceId", "sizes"]
+    },
+    "Fragrance": {
+      "title": "Fragrance Oil Inventory",
+      "description": "Internal concentrated perfume oil inventory and cost metrics (Staff/Admin restricted).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "stockMl": { "type": "number" },
+        "costPerMl": { "type": "number" },
+        "sellingPricePerMl": { "type": "number" },
+        "minStockAlertMl": { "type": "number" }
+      },
+      "required": ["name", "stockMl"]
+    },
+    "Bottle": {
+      "title": "Bottle SKU",
+      "description": "Empty bottle inventory for POS custom decanting.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "sizeMl": { "type": "number" },
+        "stockPieces": { "type": "number" },
+        "sellingPrice": { "type": "number" }
+      },
+      "required": ["name", "sizeMl", "stockPieces"]
+    },
+    "MlSize": {
+      "title": "ML Decant Size",
+      "description": "Configured bottle volume options (18ML, 30ML, 50ML, 100ML).",
+      "type": "object",
+      "properties": {
+        "ml": { "type": "number" },
+        "label": { "type": "string" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["ml", "label"]
+    },
+    "Customer": {
+      "title": "POS Customer Directory",
+      "description": "In-store customer PII records (Staff/Admin only).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" }
+      },
+      "required": ["name"]
+    },
+    "Sale": {
+      "title": "In-Store POS Sale",
+      "description": "Completed POS sales invoices.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string" },
+        "grandTotal": { "type": "number" },
+        "grossProfit": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["invoiceNumber", "grandTotal"]
+    },
+    "SaleItem": {
+      "title": "Sale Line Item",
+      "description": "Individual perfume/bottle line items attached to a POS invoice.",
+      "type": "object",
+      "properties": {
+        "saleId": { "type": "string" },
+        "fragranceId": { "type": "string" },
+        "mlSize": { "type": "number" },
+        "quantity": { "type": "number" },
+        "subtotal": { "type": "number" }
+      },
+      "required": ["saleId", "quantity"]
+    },
+    "OnlineOrder": {
+      "title": "Online Store Order",
+      "description": "Customer website orders synced in real time to Staff POS and Admin Portal.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string" },
+        "customerUserId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "shippingAddress": { "type": "string" },
+        "city": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Confirmed", "Preparing", "Ready", "Shipped", "Delivered", "Cancelled"]
+        },
+        "paymentMethod": { "type": "string", "enum": ["COD", "BANK_TRANSFER"] },
+        "grandTotal": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["orderNumber", "customerName", "customerPhone", "shippingAddress", "status"]
+    },
+    "InventoryTransaction": {
+      "title": "Inventory Movement Ledger",
+      "description": "Immutable stock adjustments and sale deductions.",
+      "type": "object",
+      "properties": {
+        "itemType": { "type": "string" },
+        "itemId": { "type": "string" },
+        "quantityChange": { "type": "number" },
+        "movementType": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["itemType", "itemId", "quantityChange"]
+    },
+    "Expense": {
+      "title": "Business Expense",
+      "description": "Admin-only operating expenses for net profit reporting.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "date": { "type": "string" }
+      },
+      "required": ["category", "amount"]
+    },
+    "User": {
+      "title": "Ecosystem User Profile",
+      "description": "Account profile with server-enforced RBAC role (ADMIN, STAFF, CUSTOMER).",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "STAFF", "CUSTOMER"] },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["email", "role"]
+    },
+    "AuditLog": {
+      "title": "Security Audit Log",
+      "description": "Append-only operational and security event history (Admin read-only).",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string" },
+        "action": { "type": "string" },
+        "entity": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["action", "entity"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": { "schema": "Setting", "description": "website_config public read, admin write; other settings staff/admin read, admin write" },
+    "/storefrontProducts/{productId}": { "schema": "StorefrontProduct", "description": "Public perfume catalog, admin write" },
+    "/fragrances/{fragranceId}": { "schema": "Fragrance", "description": "Internal oil inventory, staff/admin read, admin write" },
+    "/bottles/{bottleId}": { "schema": "Bottle", "description": "Internal bottle stock, staff/admin read, admin write" },
+    "/mlSizes/{sizeId}": { "schema": "MlSize", "description": "Public ML bottle sizes, admin write" },
+    "/customers/{customerId}": { "schema": "Customer", "description": "POS customer PII, staff/admin only" },
+    "/sales/{saleId}": { "schema": "Sale", "description": "POS sales invoices, staff/admin read/create, admin update/delete" },
+    "/saleItems/{itemId}": { "schema": "SaleItem", "description": "POS sale line items, staff/admin read/create" },
+    "/onlineOrders/{orderId}": { "schema": "OnlineOrder", "description": "Website orders, owner/staff/admin read, staff/admin update" },
+    "/inventoryTransactions/{txId}": { "schema": "InventoryTransaction", "description": "Stock movement ledger, staff/admin read/create" },
+    "/expenses/{expenseId}": { "schema": "Expense", "description": "Business expenses, admin only" },
+    "/purchases/{purchaseId}": { "schema": "Expense", "description": "Supplier purchases, admin only" },
+    "/suppliers/{supplierId}": { "schema": "Customer", "description": "Suppliers directory, admin only" },
+    "/users/{userId}": { "schema": "User", "description": "User accounts, owner read non-privileged, admin full manage" },
+    "/auditLogs/{logId}": { "schema": "AuditLog", "description": "Append-only security logs, admin read only" }
+  }
+}

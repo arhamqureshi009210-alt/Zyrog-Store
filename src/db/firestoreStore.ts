@@ -1,0 +1,365 @@
+import { db, isFirestoreConfigured } from '../server/firebase';
+
+function generateId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+}
+
+function assertFirestoreConnected() {
+  if (!isFirestoreConfigured || !db) {
+    throw new Error(
+      'Firebase Firestore is not configured. Please set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY in your server environment variables.'
+    );
+  }
+}
+
+// Helper to filter objects matching where clauses identically to Prisma/relational filters
+function matchesWhere(item: any, where?: Record<string, any>): boolean {
+  if (!where || Object.keys(where).length === 0) return true;
+
+  for (const [key, filter] of Object.entries(where)) {
+    if (filter === undefined) continue;
+
+    if (key === 'OR' && Array.isArray(filter)) {
+      const orMatched = filter.some((condition) => matchesWhere(item, condition));
+      if (!orMatched) return false;
+      continue;
+    }
+
+    if (key === 'AND' && Array.isArray(filter)) {
+      const andMatched = filter.every((condition) => matchesWhere(item, condition));
+      if (!andMatched) return false;
+      continue;
+    }
+
+    const val = item[key];
+
+    if (filter !== null && typeof filter === 'object' && !(filter instanceof Date)) {
+      if ('equals' in filter) {
+        if (filter.mode === 'insensitive') {
+          if (String(val || '').toLowerCase() !== String(filter.equals || '').toLowerCase()) return false;
+        } else if (val !== filter.equals) {
+          return false;
+        }
+      }
+      if ('not' in filter && val === filter.not) return false;
+      if ('contains' in filter) {
+        const needle = String(filter.contains).toLowerCase();
+        const haystack = String(val || '').toLowerCase();
+        if (!haystack.includes(needle)) return false;
+      }
+      if ('gte' in filter) {
+        const itemVal = val instanceof Date ? val.getTime() : new Date(val).getTime();
+        const compareVal = filter.gte instanceof Date ? filter.gte.getTime() : new Date(filter.gte).getTime();
+        if (itemVal < compareVal) return false;
+      }
+      if ('lte' in filter) {
+        const itemVal = val instanceof Date ? val.getTime() : new Date(val).getTime();
+        const compareVal = filter.lte instanceof Date ? filter.lte.getTime() : new Date(filter.lte).getTime();
+        if (itemVal > compareVal) return false;
+      }
+      if ('gt' in filter) {
+        const itemVal = val instanceof Date ? val.getTime() : new Date(val).getTime();
+        const compareVal = filter.gt instanceof Date ? filter.gt.getTime() : new Date(filter.gt).getTime();
+        if (itemVal <= compareVal) return false;
+      }
+      if ('lt' in filter) {
+        const itemVal = val instanceof Date ? val.getTime() : new Date(val).getTime();
+        const compareVal = filter.lt instanceof Date ? filter.lt.getTime() : new Date(filter.lt).getTime();
+        if (itemVal >= compareVal) return false;
+      }
+      if ('in' in filter && Array.isArray(filter.in)) {
+        if (!filter.in.includes(val)) return false;
+      }
+      continue;
+    }
+
+    if (val !== filter) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// Enrich item with relational fields
+async function enrichFirestoreDoc(
+  item: any,
+  collectionName: string,
+  include?: Record<string, boolean>,
+  select?: Record<string, boolean>
+) {
+  if (!item) return null;
+  const clone = { ...item };
+
+  if (include && db) {
+    if (collectionName === 'sales' && include.items) {
+      const itemsSnapshot = await db
+        .collection('saleItems')
+        .where('saleId', '==', clone.id)
+        .get();
+      clone.items = itemsSnapshot.docs.map((d) => d.data());
+    }
+    if (collectionName === 'sales' && include.customer && clone.customerId) {
+      const custDoc = await db.collection('customers').doc(clone.customerId).get();
+      clone.customer = custDoc.exists ? custDoc.data() : null;
+    }
+    if (collectionName === 'inventoryTransactions' && include.fragrance && clone.itemType === 'FRAGRANCE') {
+      const fragDoc = await db.collection('fragrances').doc(clone.itemId).get();
+      clone.fragrance = fragDoc.exists ? fragDoc.data() : null;
+    }
+    if (collectionName === 'inventoryTransactions' && include.bottle && clone.itemType === 'BOTTLE') {
+      const bottleDoc = await db.collection('bottles').doc(clone.itemId).get();
+      clone.bottle = bottleDoc.exists ? bottleDoc.data() : null;
+    }
+    if (collectionName === 'auditLogs' && include.user && clone.userId) {
+      const userDoc = await db.collection('users').doc(clone.userId).get();
+      clone.user = userDoc.exists ? userDoc.data() : null;
+    }
+  }
+
+  if (select) {
+    const selected: Record<string, any> = {};
+    for (const [k, v] of Object.entries(select)) {
+      if (v) selected[k] = clone[k];
+    }
+    return selected;
+  }
+
+  return clone;
+}
+
+export function createFirestoreRepository<T extends { id?: string }>(
+  collectionName: string,
+  idPrefix: string
+) {
+  return {
+    async findMany(args: {
+      where?: Record<string, any>;
+      orderBy?: Record<string, 'asc' | 'desc'> | Record<string, 'asc' | 'desc'>[];
+      take?: number;
+      skip?: number;
+      include?: Record<string, boolean>;
+      select?: Record<string, boolean>;
+    } = {}): Promise<T[]> {
+      assertFirestoreConnected();
+
+      // Optimize direct ID lookup
+      if (args.where?.id && typeof args.where.id === 'string' && Object.keys(args.where).length === 1) {
+        const doc = await db!.collection(collectionName).doc(args.where.id).get();
+        if (!doc.exists) return [];
+        const enriched = await enrichFirestoreDoc(doc.data(), collectionName, args.include, args.select);
+        return [enriched as T];
+      }
+
+      const snapshot = await db!.collection(collectionName).get();
+      let list: any[] = snapshot.docs.map((doc) => doc.data());
+
+      // In-memory filter with matching rules
+      if (args.where) {
+        list = list.filter((item) => matchesWhere(item, args.where));
+      }
+
+      // Sort
+      if (args.orderBy) {
+        const orderRules = Array.isArray(args.orderBy) ? args.orderBy : [args.orderBy];
+        list = [...list].sort((a, b) => {
+          for (const rule of orderRules) {
+            const [sortKey, sortDir] = Object.entries(rule)[0] || [];
+            if (!sortKey) continue;
+            const aVal = a[sortKey];
+            const bVal = b[sortKey];
+            if (aVal < bVal) return sortDir === 'asc' ? -1 : 1;
+            if (aVal > bVal) return sortDir === 'asc' ? 1 : -1;
+          }
+          return 0;
+        });
+      }
+
+      // Skip & Take
+      if (args.skip) {
+        list = list.slice(args.skip);
+      }
+      if (args.take && args.take > 0) {
+        list = list.slice(0, args.take);
+      }
+
+      // Relation includes
+      const enriched = await Promise.all(
+        list.map((item) => enrichFirestoreDoc(item, collectionName, args.include, args.select))
+      );
+      return enriched as T[];
+    },
+
+    async findFirst(args: {
+      where?: Record<string, any>;
+      orderBy?: Record<string, 'asc' | 'desc'>;
+      include?: Record<string, boolean>;
+      select?: Record<string, boolean>;
+    } = {}): Promise<T | null> {
+      assertFirestoreConnected();
+
+      if (args.where?.id && typeof args.where.id === 'string' && Object.keys(args.where).length === 1) {
+        const doc = await db!.collection(collectionName).doc(args.where.id).get();
+        if (!doc.exists) return null;
+        return (await enrichFirestoreDoc(doc.data(), collectionName, args.include, args.select)) as T;
+      }
+
+      const results = await this.findMany({ ...args, take: 1 });
+      return results[0] || null;
+    },
+
+    async findUnique(args: {
+      where: Record<string, any>;
+      include?: Record<string, boolean>;
+      select?: Record<string, boolean>;
+    }): Promise<T | null> {
+      return this.findFirst(args);
+    },
+
+    async create(args: {
+      data: any;
+      include?: Record<string, boolean>;
+      select?: Record<string, boolean>;
+    }): Promise<T> {
+      assertFirestoreConnected();
+
+      const now = new Date().toISOString();
+      const id = args.data.id || generateId(idPrefix);
+      const newItem: any = {
+        id,
+        ...args.data,
+        createdAt: args.data.createdAt || now,
+        updatedAt: now,
+      };
+
+      // Handle nested create (e.g. sale.items)
+      if (collectionName === 'sales' && args.data.items?.create) {
+        const rawItems = Array.isArray(args.data.items.create)
+          ? args.data.items.create
+          : [args.data.items.create];
+
+        const batch = db!.batch();
+        for (const si of rawItems) {
+          const itemId = si.id || generateId('item');
+          const saleItemDoc = {
+            id: itemId,
+            saleId: id,
+            ...si,
+            createdAt: now,
+          };
+          const itemRef = db!.collection('saleItems').doc(itemId);
+          batch.set(itemRef, saleItemDoc);
+        }
+        await batch.commit();
+        delete newItem.items;
+      }
+
+      await db!.collection(collectionName).doc(id).set(newItem);
+      return (await enrichFirestoreDoc(newItem, collectionName, args.include, args.select)) as T;
+    },
+
+    async update(args: {
+      where: Record<string, any>;
+      data: any;
+      include?: Record<string, boolean>;
+      select?: Record<string, boolean>;
+    }): Promise<T> {
+      assertFirestoreConnected();
+
+      const existing = await this.findFirst({ where: args.where });
+      if (!existing) {
+        throw new Error(`Record to update not found in Firestore collection '${collectionName}'.`);
+      }
+
+      const now = new Date().toISOString();
+      const appliedData = { ...args.data };
+      for (const [key, val] of Object.entries(appliedData)) {
+        if (val !== null && typeof val === 'object' && !Array.isArray(val) && !(val instanceof Date)) {
+          if ('increment' in val && typeof (val as any).increment === 'number') {
+            appliedData[key] = (Number((existing as any)[key]) || 0) + (val as any).increment;
+          } else if ('decrement' in val && typeof (val as any).decrement === 'number') {
+            appliedData[key] = (Number((existing as any)[key]) || 0) - (val as any).decrement;
+          } else if ('set' in val) {
+            appliedData[key] = (val as any).set;
+          }
+        }
+      }
+      const updated = {
+        ...existing,
+        ...appliedData,
+        updatedAt: now,
+      };
+
+      await db!.collection(collectionName).doc(existing.id!).set(updated, { merge: true });
+      return (await enrichFirestoreDoc(updated, collectionName, args.include, args.select)) as T;
+    },
+
+    async delete(args: { where: Record<string, any> }): Promise<T> {
+      assertFirestoreConnected();
+
+      const existing = await this.findFirst({ where: args.where });
+      if (!existing) {
+        throw new Error(`Record to delete not found in Firestore collection '${collectionName}'.`);
+      }
+
+      await db!.collection(collectionName).doc(existing.id!).delete();
+      return existing;
+    },
+
+    async count(args: { where?: Record<string, any> } = {}): Promise<number> {
+      assertFirestoreConnected();
+
+      if (!args.where || Object.keys(args.where).length === 0) {
+        const countSnapshot = await db!.collection(collectionName).count().get();
+        return countSnapshot.data().count;
+      }
+      const items = await this.findMany({ where: args.where });
+      return items.length;
+    },
+
+    async upsert(args: {
+      where: Record<string, any>;
+      update: any;
+      create: any;
+      include?: Record<string, boolean>;
+      select?: Record<string, boolean>;
+    }): Promise<T> {
+      const existing = await this.findFirst({ where: args.where });
+      if (existing) {
+        return this.update({ where: args.where, data: args.update, include: args.include, select: args.select });
+      }
+      return this.create({ data: args.create, include: args.include, select: args.select });
+    },
+  };
+}
+
+export const firestoreSettingsRepository = {
+  async findUnique(args: { where: { key: string } }): Promise<any> {
+    assertFirestoreConnected();
+
+    const doc = await db!.collection('settings').doc(args.where.key).get();
+    if (doc.exists) {
+      return doc.data();
+    }
+    return null;
+  },
+
+  async upsert(args: {
+    where: { key: string };
+    update: { value: string };
+    create: { key: string; value: string };
+  }): Promise<any> {
+    assertFirestoreConnected();
+
+    const key = args.where.key;
+    const existing = await this.findUnique(args);
+    const value = existing ? (args.update.value || existing.value) : args.create.value;
+    const record = {
+      key,
+      value,
+      updatedAt: new Date().toISOString(),
+    };
+    await db!.collection('settings').doc(key).set(record, { merge: true });
+    return record;
+  },
+};

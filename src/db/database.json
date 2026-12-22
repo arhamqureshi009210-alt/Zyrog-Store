@@ -1,0 +1,783 @@
+{
+  "settings": {
+    "business_settings": {
+      "key": "business_settings",
+      "value": "{\"businessName\":\"ZYROG FRAGRANCE\",\"tagline\":\"Artisanal Concentrated Perfume Oils & Flacons\",\"currencySymbol\":\"Rs.\",\"currencyCode\":\"PKR\",\"phone\":\"+92 300 1234567\",\"email\":\"info@zyrogfragrance.com\",\"address\":\"Shop # 14, Commercial Center, Main Boulevard, Lahore\",\"taxEnabled\":false,\"taxName\":\"GST\",\"taxRatePercent\":0,\"invoicePrefix\":\"INV-\",\"invoiceFooterMessage\":\"Thank you for choosing ZYROG FRAGRANCE. Crafted with purity.\",\"returnPolicyMessage\":\"Unopened bottles can be exchanged within 7 days with original invoice.\"}",
+      "updatedAt": "2026-09-27T16:24:38.471Z"
+    },
+    "website_config": {
+      "key": "website_config",
+      "value": "{\"brandName\":\"ZYROG\",\"announcementEnabled\":true,\"announcementText\":\"Complimentary nationwide delivery on orders above Rs. 4,000\",\"heroEyebrow\":\"Haute Parfumerie · Extrait Collection\",\"heroHeadline\":\"Presence distilled into glass.\",\"heroSubheadline\":\"Eight concentrated compositions crafted for lasting projection across warm citrus, smoked leather, amber woods, and pure musk.\",\"heroCtaText\":\"Explore Collection\",\"heroSecondaryCtaText\":\"Discover Signature\",\"heroBannerUrl\":\"asset:hero\",\"heroFeaturedProductId\":\"prod-infinity\",\"collectionHeading\":\"Our Collection\",\"collectionSubheading\":\"Select your composition and preferred flacon volume — bottled fresh in 18ML, 30ML, and 50ML.\",\"aboutHeading\":\"The House of ZYROG\",\"aboutStory\":\"ZYROG is built on restraint, concentration, and honesty in perfumery. Every bottle is compounded in small batches from high-purity aromatic oils and macerated for smooth, enduring sillage from first spray to final dry-down.\",\"aboutHighlightOneTitle\":\"Small-Batch Compounding\",\"aboutHighlightOneText\":\"Each order is filled fresh from resting oil reserves to preserve the brightness of top notes and warmth of resinous bases.\",\"aboutHighlightTwoTitle\":\"Three Measured Volumes\",\"aboutHighlightTwoText\":\"Available across 18ML travel glass, 30ML daily flacons, and 50ML signature presentations with fine-mist atomizers.\",\"aboutHighlightThreeTitle\":\"Unified In-Store & Online\",\"aboutHighlightThreeText\":\"Direct boutique fulfillment ensures every online order moves straight from our Atelier counter to your doorstep.\",\"contactHeading\":\"Concierge & Contact\",\"contactSubheading\":\"Reach our boutique team for fragrance guidance, bulk gifting, or order assistance.\",\"contactPhone\":\"+92 300 1234567\",\"contactEmail\":\"info@zyrogfragrance.com\",\"contactAddress\":\"Shop # 14, Commercial Center, Main Boulevard, Lahore\",\"contactHours\":\"Monday – Sunday · 11:00 AM – 10:00 PM PKT\",\"instagramHandle\":\"@zyrogfragrance\",\"shippingFeePkr\":250,\"freeShippingThresholdPkr\":4000,\"codEnabled\":true,\"bankTransferEnabled\":true,\"bankTransferDetails\":\"Account Title: ZYROG FRAGRANCE · IBAN shared upon order confirmation.\",\"accentColorHex\":\"#C9A86A\",\"defaultTheme\":\"system\"}",
+      "updatedAt": "2026-12-22T05:33:58.303Z"
+    }
+  },
+  "mlSizes": [
+    {
+      "id": "size-15",
+      "ml": 15,
+      "label": "15 ML",
+      "isActive": true,
+      "sortOrder": 1,
+      "createdAt": "2026-09-27T16:24:38.471Z",
+      "updatedAt": "2026-09-27T16:24:38.471Z"
+    },
+    {
+      "id": "size-30",
+      "ml": 30,
+      "label": "30 ML",
+      "isActive": true,
+      "sortOrder": 2,
+      "createdAt": "2026-09-27T16:24:38.471Z",
+      "updatedAt": "2026-09-27T16:24:38.471Z"
+    },
+    {
+      "id": "size-50",
+      "ml": 50,
+      "label": "50 ML",
+      "isActive": true,
+      "sortOrder": 3,
+      "createdAt": "2026-09-27T16:24:38.471Z",
+      "updatedAt": "2026-09-27T16:24:38.471Z"
+    },
+    {
+      "id": "size-100",
+      "ml": 100,
+      "label": "100 ML",
+      "isActive": true,
+      "sortOrder": 4,
+      "createdAt": "2026-09-27T16:24:38.471Z",
+      "updatedAt": "2026-09-27T16:24:38.471Z"
+    },
+    {
+      "id": "size-18",
+      "ml": 18,
+      "label": "18 ML",
+      "isActive": true,
+      "sortOrder": 0,
+      "createdAt": "2026-12-22T05:33:58.303Z",
+      "updatedAt": "2026-12-22T05:33:58.303Z"
+    }
+  ],
+  "fragrances": [
+    {
+      "id": "frag-zyrog-infinity",
+      "name": "INFINITY",
+      "category": "Signature Perfume",
+      "description": "Official ZYROG Signature Perfume — Orange, Mandarin, Lemon / Amber Woods, Cocoa.",
+      "costPerMl": 16,
+      "pricePerMl": 40,
+      "stockMl": 2000,
+      "minStockAlertMl": 300,
+      "isActive": true,
+      "topNotes": [
+        "Orange",
+        "Mandarin",
+        "Lemon"
+      ],
+      "baseNotes": [
+        "Amber Woods",
+        "Cocoa"
+      ],
+      "sku": "ZYR-INF",
+      "createdAt": "2026-12-22T05:33:58.303Z",
+      "updatedAt": "2026-12-22T05:34:20.026Z"
+    },
+    {
+      "id": "frag-zyrog-destiny",
+      "name": "DESTINY",
+      "category": "Signature Perfume",
+      "description": "Official ZYROG Signature Perfume — Pink Pepper, Davana / Leather, Haitian Vetiver.",
+      "costPerMl": 16,
+      "pricePerMl": 40,
+      "stockMl": 2000,
+      "minStockAlertMl": 300,
+      "isActive": true,
+      "topNotes": [
+        "Pink Pepper",
+        "Davana"
+      ],
+      "baseNotes": [
+        "Leather",
+        "Haitian Vetiver"
+      ],
+      "sku": "ZYR-DST",
+      "createdAt": "2026-12-22T05:33:58.303Z",
+      "updatedAt": "2026-12-22T05:33:58.303Z"
+    },
+    {
+      "id": "frag-zyrog-flora",
+      "name": "FLORA FOR WOMEN",
+      "category": "Women's Perfume",
+      "description": "Official ZYROG Women's Perfume — Red Berries / Patchouli, Brown Sugar.",
+      "costPerMl": 15,
+      "pricePerMl": 39,
+      "stockMl": 1800,
+      "minStockAlertMl": 300,
+      "isActive": true,
+      "topNotes": [
+        "Red Berries"
+      ],
+      "baseNotes": [
+        "Patchouli",
+        "Brown Sugar"
+      ],
+      "sku": "ZYR-FLR",
+      "createdAt": "2026-12-22T05:33:58.304Z",
+      "updatedAt": "2026-12-22T05:33:58.304Z"
+    },
+    {
+      "id": "frag-zyrog-sukoon",
+      "name": "SUKOON",
+      "category": "Unisex Perfume",
+      "description": "Official ZYROG Perfume — Sicilian Orange, Bergamot / Amber, Vanilla, White Musk.",
+      "costPerMl": 19,
+      "pricePerMl": 47,
+      "stockMl": 1800,
+      "minStockAlertMl": 300,
+      "isActive": true,
+      "topNotes": [
+        "Sicilian Orange",
+        "Bergamot"
+      ],
+      "baseNotes": [
+        "Amber",
+        "Vanilla",
+        "White Musk"
+      ],
+      "sku": "ZYR-SKN",
+      "createdAt": "2026-12-22T05:33:58.304Z",
+      "updatedAt": "2026-12-22T05:33:58.304Z"
+    },
+    {
+      "id": "frag-zyrog-office",
+      "name": "OFFICE FOR MEN",
+      "category": "Men's Perfume",
+      "description": "Official ZYROG Men's Perfume — Zesty Bergamot, Ambroxan / Rich Woody, Warm Musk.",
+      "costPerMl": 20,
+      "pricePerMl": 50,
+      "stockMl": 2200,
+      "minStockAlertMl": 350,
+      "isActive": true,
+      "topNotes": [
+        "Zesty Bergamot",
+        "Ambroxan"
+      ],
+      "baseNotes": [
+        "Rich Woody",
+        "Warm Musk"
+      ],
+      "sku": "ZYR-OFF",
+      "createdAt": "2026-12-22T05:33:58.304Z",
+      "updatedAt": "2026-12-22T05:33:58.304Z"
+    },
+    {
+      "id": "frag-zyrog-9pm-dark",
+      "name": "9PM DARK",
+      "category": "Unisex Perfume",
+      "description": "Official ZYROG Perfume — Mandarin, Pineapple / Caramel, Dry Woods, Musk.",
+      "costPerMl": 14,
+      "pricePerMl": 36,
+      "stockMl": null,
+      "minStockAlertMl": 300,
+      "isActive": true,
+      "topNotes": [
+        "Mandarin",
+        "Pineapple"
+      ],
+      "baseNotes": [
+        "Caramel",
+        "Dry Woods",
+        "Musk"
+      ],
+      "sku": "ZYR-9PM",
+      "createdAt": "2026-12-22T05:33:58.304Z",
+      "updatedAt": "2026-12-22T10:32:39.294Z"
+    },
+    {
+      "id": "frag-zyrog-khamrah",
+      "name": "KHAMRAH",
+      "category": "Unisex Perfume",
+      "description": "Official ZYROG Perfume — Bergamot, Cinnamon / Vanilla, Roasted Tonka.",
+      "costPerMl": 14,
+      "pricePerMl": 36,
+      "stockMl": 1600,
+      "minStockAlertMl": 300,
+      "isActive": true,
+      "topNotes": [
+        "Bergamot",
+        "Cinnamon"
+      ],
+      "baseNotes": [
+        "Vanilla",
+        "Roasted Tonka"
+      ],
+      "sku": "ZYR-KHM",
+      "createdAt": "2026-12-22T05:33:58.304Z",
+      "updatedAt": "2026-12-22T05:33:58.304Z"
+    },
+    {
+      "id": "frag-zyrog-wanted",
+      "name": "WANTED",
+      "category": "Unisex Perfume",
+      "description": "Official ZYROG Perfume — Lemon, Ginger / Vetiver, Tonka Bean.",
+      "costPerMl": 14,
+      "pricePerMl": 36,
+      "stockMl": 1600,
+      "minStockAlertMl": 300,
+      "isActive": true,
+      "topNotes": [
+        "Lemon",
+        "Ginger"
+      ],
+      "baseNotes": [
+        "Vetiver",
+        "Tonka Bean"
+      ],
+      "sku": "ZYR-WNT",
+      "createdAt": "2026-12-22T05:33:58.304Z",
+      "updatedAt": "2026-12-22T05:33:58.304Z"
+    }
+  ],
+  "bottles": [
+    {
+      "id": "bot-15-std",
+      "name": "Standard Glass Flacon 15ml",
+      "sizeMl": 15,
+      "cost": 45,
+      "price": 80,
+      "stockPieces": 60,
+      "minStockAlertPieces": 20,
+      "isActive": true,
+      "description": "Clear crystal-clear glass spray bottle with silver atomiser collar.",
+      "createdAt": "2026-09-27T16:24:38.471Z",
+      "updatedAt": "2026-09-27T17:39:41.491Z"
+    },
+    {
+      "id": "bot-30-std",
+      "name": "Standard Glass Flacon 30ml",
+      "sizeMl": 30,
+      "cost": 65,
+      "price": 120,
+      "stockPieces": 48,
+      "minStockAlertPieces": 15,
+      "isActive": true,
+      "description": "Clear rectangular glass bottle with fine-mist gold atomiser.",
+      "createdAt": "2026-09-27T16:24:38.471Z",
+      "updatedAt": "2026-09-27T16:24:38.471Z"
+    },
+    {
+      "id": "bot-50-std",
+      "name": "Standard Glass Flacon 50ml",
+      "sizeMl": 50,
+      "cost": 90,
+      "price": 160,
+      "stockPieces": 42,
+      "minStockAlertPieces": 15,
+      "isActive": true,
+      "description": "Heavy bottom clear glass flacon with luxury magnetic cap.",
+      "createdAt": "2026-09-27T16:24:38.471Z",
+      "updatedAt": "2026-09-27T16:24:38.471Z"
+    },
+    {
+      "id": "bot-50-lux",
+      "name": "Luxury Matte Black Flacon 50ml",
+      "sizeMl": 50,
+      "cost": 140,
+      "price": 250,
+      "stockPieces": 8,
+      "minStockAlertPieces": 10,
+      "isActive": true,
+      "description": "Premium opaque matte black cylinder bottle with polished brass collar.",
+      "createdAt": "2026-09-27T16:24:38.471Z",
+      "updatedAt": "2026-09-27T16:24:38.471Z"
+    },
+    {
+      "id": "bot-100-std",
+      "name": "Standard Glass Flacon 100ml",
+      "sizeMl": 100,
+      "cost": 130,
+      "price": 220,
+      "stockPieces": 35,
+      "minStockAlertPieces": 10,
+      "isActive": true,
+      "description": "Generous 100ml heavy glass flacon with premium atomiser pump.",
+      "createdAt": "2026-09-27T16:24:38.471Z",
+      "updatedAt": "2026-09-27T16:24:38.471Z"
+    }
+  ],
+  "customers": [],
+  "sales": [],
+  "saleItems": [],
+  "inventoryTransactions": [],
+  "expenses": [],
+  "purchases": [],
+  "users": [
+    {
+      "id": "usr-owner-1",
+      "fullName": "Arham Qureshi",
+      "email": "arhamqureshi009210@gmail.com",
+      "username": "arhamqureshi",
+      "passwordHash": "$2b$12$jeD6Z4R/IZoTq3NsYWSTQ.NzthyS9DgYUoZVFIkCM1kRr0K6SzzDq",
+      "role": "ADMIN",
+      "isActive": true,
+      "mustChangePassword": false,
+      "createdAt": "2026-09-27T16:24:38.471Z",
+      "updatedAt": "2026-12-22T10:18:17.299Z"
+    }
+  ],
+  "auditLogs": [
+    {
+      "id": "log-mxykfgoy-21oy8",
+      "userId": "usr-owner-1",
+      "username": "arhamqureshi009210@gmail.com",
+      "action": "LOGIN_SUCCESS",
+      "entity": "USER",
+      "entityId": "usr-owner-1",
+      "previousValue": null,
+      "newValue": null,
+      "notes": "User arhamqureshi009210@gmail.com logged in with role ADMIN.",
+      "ipAddress": "127.0.0.1",
+      "createdAt": "2026-12-22T10:33:10.978Z",
+      "updatedAt": "2026-12-22T10:33:10.978Z"
+    },
+    {
+      "id": "log-mxylf1vp-z7oye",
+      "userId": "usr-owner-1",
+      "username": "arhamqureshi009210@gmail.com",
+      "action": "LOGIN_SUCCESS",
+      "entity": "USER",
+      "entityId": "usr-owner-1",
+      "previousValue": null,
+      "newValue": null,
+      "notes": "User arhamqureshi009210@gmail.com logged in with role ADMIN.",
+      "ipAddress": "127.0.0.1",
+      "createdAt": "2026-12-22T11:00:51.397Z",
+      "updatedAt": "2026-12-22T11:00:51.397Z"
+    },
+    {
+      "id": "log-mxylfh6o-ogh29",
+      "userId": "usr-owner-1",
+      "username": "arhamqureshi009210@gmail.com",
+      "action": "LOGIN_SUCCESS",
+      "entity": "USER",
+      "entityId": "usr-owner-1",
+      "previousValue": null,
+      "newValue": null,
+      "notes": "User arhamqureshi009210@gmail.com logged in with role ADMIN.",
+      "ipAddress": "127.0.0.1",
+      "createdAt": "2026-12-22T11:01:11.232Z",
+      "updatedAt": "2026-12-22T11:01:11.232Z"
+    },
+    {
+      "id": "log-mxylfvsi-8hsd3",
+      "userId": "usr-owner-1",
+      "username": "arhamqureshi009210@gmail.com",
+      "action": "LOGIN_SUCCESS",
+      "entity": "USER",
+      "entityId": "usr-owner-1",
+      "previousValue": null,
+      "newValue": null,
+      "notes": "User arhamqureshi009210@gmail.com logged in with role ADMIN.",
+      "ipAddress": "127.0.0.1",
+      "createdAt": "2026-12-22T11:01:30.162Z",
+      "updatedAt": "2026-12-22T11:01:30.162Z"
+    },
+    {
+      "id": "log-mxylg7kn-u0krd",
+      "userId": "usr-owner-1",
+      "username": "arhamqureshi009210@gmail.com",
+      "action": "LOGIN_SUCCESS",
+      "entity": "USER",
+      "entityId": "usr-owner-1",
+      "previousValue": null,
+      "newValue": null,
+      "notes": "User arhamqureshi009210@gmail.com logged in with role ADMIN.",
+      "ipAddress": "127.0.0.1",
+      "createdAt": "2026-12-22T11:01:45.431Z",
+      "updatedAt": "2026-12-22T11:01:45.431Z"
+    }
+  ],
+  "suppliers": [],
+  "onlineOrders": [],
+  "storefrontProducts": [
+    {
+      "id": "prod-infinity",
+      "slug": "infinity",
+      "fragranceId": "frag-zyrog-infinity",
+      "name": "INFINITY",
+      "category": "Signature Perfume",
+      "collectionType": "signature",
+      "badge": "Signature Perfume",
+      "description": "Luminous citrus openings of orange, mandarin, and lemon settling into deep amber woods and cocoa.",
+      "topNotes": [
+        "Orange",
+        "Mandarin",
+        "Lemon"
+      ],
+      "baseNotes": [
+        "Amber Woods",
+        "Cocoa"
+      ],
+      "imageUrl": "asset:infinity",
+      "bottleAccentHex": "#C9A86A",
+      "liquidColorHex": "#D88A2E",
+      "capFinish": "gold",
+      "sizes": [
+        {
+          "ml": 18,
+          "label": "18ML",
+          "price": 679,
+          "isAvailable": true
+        },
+        {
+          "ml": 30,
+          "label": "30ML",
+          "price": 1249,
+          "isAvailable": true
+        },
+        {
+          "ml": 50,
+          "label": "50ML",
+          "price": 1999,
+          "isAvailable": true
+        }
+      ],
+      "isAvailable": true,
+      "isFeatured": true,
+      "sortOrder": 1,
+      "createdAt": "2026-12-22T05:33:56.333Z",
+      "updatedAt": "2026-12-22T05:33:56.333Z"
+    },
+    {
+      "id": "prod-destiny",
+      "slug": "destiny",
+      "fragranceId": "frag-zyrog-destiny",
+      "name": "DESTINY",
+      "category": "Signature Perfume",
+      "collectionType": "signature",
+      "badge": "Signature Perfume",
+      "description": "Crisp pink pepper and aromatic davana anchored by supple leather and earthy Haitian vetiver.",
+      "topNotes": [
+        "Pink Pepper",
+        "Davana"
+      ],
+      "baseNotes": [
+        "Leather",
+        "Haitian Vetiver"
+      ],
+      "imageUrl": "asset:destiny",
+      "bottleAccentHex": "#B68D58",
+      "liquidColorHex": "#8E5A28",
+      "capFinish": "obsidian",
+      "sizes": [
+        {
+          "ml": 18,
+          "label": "18ML",
+          "price": 679,
+          "isAvailable": true
+        },
+        {
+          "ml": 30,
+          "label": "30ML",
+          "price": 1249,
+          "isAvailable": true
+        },
+        {
+          "ml": 50,
+          "label": "50ML",
+          "price": 1999,
+          "isAvailable": true
+        }
+      ],
+      "isAvailable": true,
+      "isFeatured": true,
+      "sortOrder": 2,
+      "createdAt": "2026-12-22T05:33:56.333Z",
+      "updatedAt": "2026-12-22T05:33:56.333Z"
+    },
+    {
+      "id": "prod-flora-for-women",
+      "slug": "flora-for-women",
+      "fragranceId": "frag-zyrog-flora",
+      "name": "FLORA FOR WOMEN",
+      "category": "Women's Perfume",
+      "collectionType": "women",
+      "badge": null,
+      "description": "Radiant red berries unfolding into an enveloping base of dark patchouli and warm brown sugar.",
+      "topNotes": [
+        "Red Berries"
+      ],
+      "baseNotes": [
+        "Patchouli",
+        "Brown Sugar"
+      ],
+      "imageUrl": "asset:flora",
+      "bottleAccentHex": "#D4A5A5",
+      "liquidColorHex": "#E0B1A8",
+      "capFinish": "gold",
+      "sizes": [
+        {
+          "ml": 18,
+          "label": "18ML",
+          "price": 659,
+          "isAvailable": true
+        },
+        {
+          "ml": 30,
+          "label": "30ML",
+          "price": 1219,
+          "isAvailable": true
+        },
+        {
+          "ml": 50,
+          "label": "50ML",
+          "price": 1949,
+          "isAvailable": true
+        }
+      ],
+      "isAvailable": true,
+      "isFeatured": true,
+      "sortOrder": 3,
+      "createdAt": "2026-12-22T05:33:56.333Z",
+      "updatedAt": "2026-12-22T05:33:56.333Z"
+    },
+    {
+      "id": "prod-sukoon",
+      "slug": "sukoon",
+      "fragranceId": "frag-zyrog-sukoon",
+      "name": "SUKOON",
+      "category": "Unisex Perfume",
+      "collectionType": "unisex",
+      "badge": null,
+      "description": "Sun-warmed Sicilian orange and bergamot resting softly on amber, vanilla, and white musk.",
+      "topNotes": [
+        "Sicilian Orange",
+        "Bergamot"
+      ],
+      "baseNotes": [
+        "Amber",
+        "Vanilla",
+        "White Musk"
+      ],
+      "imageUrl": "asset:sukoon",
+      "bottleAccentHex": "#D7C49E",
+      "liquidColorHex": "#E8CF96",
+      "capFinish": "ivory",
+      "sizes": [
+        {
+          "ml": 18,
+          "label": "18ML",
+          "price": 779,
+          "isAvailable": true
+        },
+        {
+          "ml": 30,
+          "label": "30ML",
+          "price": 1459,
+          "isAvailable": true
+        },
+        {
+          "ml": 50,
+          "label": "50ML",
+          "price": 2349,
+          "isAvailable": true
+        }
+      ],
+      "isAvailable": true,
+      "isFeatured": true,
+      "sortOrder": 4,
+      "createdAt": "2026-12-22T05:33:56.333Z",
+      "updatedAt": "2026-12-22T05:33:56.333Z"
+    },
+    {
+      "id": "prod-office-for-men",
+      "slug": "office-for-men",
+      "fragranceId": "frag-zyrog-office",
+      "name": "OFFICE FOR MEN",
+      "category": "Men's Perfume",
+      "collectionType": "men",
+      "badge": null,
+      "description": "Sharp zesty bergamot and ambroxan grounded by rich woody facets and clean warm musk.",
+      "topNotes": [
+        "Zesty Bergamot",
+        "Ambroxan"
+      ],
+      "baseNotes": [
+        "Rich Woody",
+        "Warm Musk"
+      ],
+      "imageUrl": "asset:office",
+      "bottleAccentHex": "#94A3B8",
+      "liquidColorHex": "#475569",
+      "capFinish": "silver",
+      "sizes": [
+        {
+          "ml": 18,
+          "label": "18ML",
+          "price": 829,
+          "isAvailable": true
+        },
+        {
+          "ml": 30,
+          "label": "30ML",
+          "price": 1549,
+          "isAvailable": true
+        },
+        {
+          "ml": 50,
+          "label": "50ML",
+          "price": 2499,
+          "isAvailable": true
+        }
+      ],
+      "isAvailable": true,
+      "isFeatured": true,
+      "sortOrder": 5,
+      "createdAt": "2026-12-22T05:33:56.333Z",
+      "updatedAt": "2026-12-22T05:33:56.333Z"
+    },
+    {
+      "id": "prod-9pm-dark",
+      "slug": "9pm-dark",
+      "fragranceId": "frag-zyrog-9pm-dark",
+      "name": "9PM DARK",
+      "category": "Unisex Perfume",
+      "collectionType": "unisex",
+      "badge": null,
+      "description": "Evening mandarin and pineapple dissolving smoothly into caramel, dry woods, and musk.",
+      "topNotes": [
+        "Mandarin",
+        "Pineapple"
+      ],
+      "baseNotes": [
+        "Caramel",
+        "Dry Woods",
+        "Musk"
+      ],
+      "imageUrl": null,
+      "bottleAccentHex": "#B08D57",
+      "liquidColorHex": "#5C3A21",
+      "capFinish": "obsidian",
+      "sizes": [
+        {
+          "ml": 18,
+          "label": "18ML",
+          "price": 619,
+          "isAvailable": true
+        },
+        {
+          "ml": 30,
+          "label": "30ML",
+          "price": 1129,
+          "isAvailable": true
+        },
+        {
+          "ml": 50,
+          "label": "50ML",
+          "price": 1799,
+          "isAvailable": true
+        }
+      ],
+      "isAvailable": true,
+      "isFeatured": false,
+      "sortOrder": 6,
+      "createdAt": "2026-12-22T05:33:56.333Z",
+      "updatedAt": "2026-12-22T05:33:56.333Z"
+    },
+    {
+      "id": "prod-khamrah",
+      "slug": "khamrah",
+      "fragranceId": "frag-zyrog-khamrah",
+      "name": "KHAMRAH",
+      "category": "Unisex Perfume",
+      "collectionType": "unisex",
+      "badge": null,
+      "description": "Spiced bergamot and warm cinnamon resting over rich vanilla and roasted tonka.",
+      "topNotes": [
+        "Bergamot",
+        "Cinnamon"
+      ],
+      "baseNotes": [
+        "Vanilla",
+        "Roasted Tonka"
+      ],
+      "imageUrl": null,
+      "bottleAccentHex": "#C28B4E",
+      "liquidColorHex": "#9C4D19",
+      "capFinish": "bronze",
+      "sizes": [
+        {
+          "ml": 18,
+          "label": "18ML",
+          "price": 619,
+          "isAvailable": true
+        },
+        {
+          "ml": 30,
+          "label": "30ML",
+          "price": 1129,
+          "isAvailable": true
+        },
+        {
+          "ml": 50,
+          "label": "50ML",
+          "price": 1799,
+          "isAvailable": true
+        }
+      ],
+      "isAvailable": true,
+      "isFeatured": false,
+      "sortOrder": 7,
+      "createdAt": "2026-12-22T05:33:56.333Z",
+      "updatedAt": "2026-12-22T05:33:56.333Z"
+    },
+    {
+      "id": "prod-wanted",
+      "slug": "wanted",
+      "fragranceId": "frag-zyrog-wanted",
+      "name": "WANTED",
+      "category": "Unisex Perfume",
+      "collectionType": "unisex",
+      "badge": null,
+      "description": "Crisp lemon and fiery ginger balanced on refined vetiver and toasted tonka bean.",
+      "topNotes": [
+        "Lemon",
+        "Ginger"
+      ],
+      "baseNotes": [
+        "Vetiver",
+        "Tonka Bean"
+      ],
+      "imageUrl": null,
+      "bottleAccentHex": "#A6906B",
+      "liquidColorHex": "#B89535",
+      "capFinish": "gold",
+      "sizes": [
+        {
+          "ml": 18,
+          "label": "18ML",
+          "price": 619,
+          "isAvailable": true
+        },
+        {
+          "ml": 30,
+          "label": "30ML",
+          "price": 1129,
+          "isAvailable": true
+        },
+        {
+          "ml": 50,
+          "label": "50ML",
+          "price": 1799,
+          "isAvailable": true
+        }
+      ],
+      "isAvailable": true,
+      "isFeatured": false,
+      "sortOrder": 8,
+      "createdAt": "2026-12-22T05:33:56.333Z",
+      "updatedAt": "2026-12-22T05:33:56.333Z"
+    }
+  ],
+  "saleClaims": []
+}

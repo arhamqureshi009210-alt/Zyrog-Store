@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>ZYROG — Luxury Extrait de Parfum Boutique</title>
+    <meta name="description" content="Explore the official ZYROG extrait de parfum collection with scroll-driven 3D perfume bottles, live mist previews, nationwide Cash on Delivery, and verified receipt protection." />
+    <meta property="og:title" content="ZYROG — Luxury Fragrance House" />
+    <meta property="og:description" content="Official ZYROG perfume boutique with interactive 3D flacons, nationwide COD, and 7-day verified receipt care." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#590d22" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ZYROG" />
+    <link rel="icon" type="image/png" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+      window.addEventListener('unhandledrejection', function(event) {
+        if (event && event.reason) {
+          var reason = String(event.reason.message || event.reason);
+          if (reason.indexOf('WebSocket') !== -1 || reason.indexOf('websocket') !== -1 || reason.indexOf('closed without opened') !== -1) {
+            event.preventDefault();
+          }
+        }
+      });
+      window.addEventListener('error', function(event) {
+        if (event && event.message) {
+          var msg = String(event.message);
+          if (msg.indexOf('WebSocket') !== -1 || msg.indexOf('websocket') !== -1 || msg.indexOf('closed without opened') !== -1) {
+            event.preventDefault();
+          }
+        }
+      });
+    </script>
+  </head>
+  <body class="font-sans antialiased selection:bg-[#ffccd5] selection:text-[#590d22] dark:selection:bg-[#800f2f] dark:selection:text-[#fff0f3]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

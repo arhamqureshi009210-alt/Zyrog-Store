@@ -1,0 +1,670 @@
+import { Router, Request, Response } from 'express';
+import { prisma } from '../../db/prisma';
+import { authenticateUser, requireStaffOrAdmin, recordAuditLog } from '../middleware/auth';
+
+export const salesRouter = Router();
+
+function roundMoney(val: number): number {
+  return Math.round((val + Number.EPSILON) * 100) / 100;
+}
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+function normalizeInvoiceCode(raw: string): string {
+  return String(raw || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function maskPhone(phone?: string | null): string | null {
+  if (!phone) return null;
+  const digits = String(phone).replace(/\D/g, '');
+  if (digits.length < 4) return null;
+  return `••••${digits.slice(-4)}`;
+}
+
+// Generate short clean invoice number (e.g. INV23213 -> URL /sale/inv23213)
+async function getNextInvoiceNumber(): Promise<string> {
+  const existing = (await prisma.sale.findMany({ select: { invoiceNumber: true } })) || [];
+  const used = new Set(existing.map((s: any) => normalizeInvoiceCode(s.invoiceNumber)));
+  let candidateNum = 10000 + existing.length + 1;
+  while (used.has(`inv${candidateNum}`)) {
+    candidateNum++;
+  }
+  return `INV${candidateNum}`;
+}
+
+async function findRecordByCode(rawCode: string): Promise<{
+  kind: 'pos' | 'online';
+  record: any;
+} | null> {
+  const target = normalizeInvoiceCode(rawCode);
+  if (!target || target.length < 3 || target.length > 40) return null;
+
+  const sales = (await prisma.sale.findMany({ include: { items: true } })) || [];
+  const matchedSale = sales.find(
+    (s: any) => normalizeInvoiceCode(s.invoiceNumber) === target || normalizeInvoiceCode(s.id) === target
+  );
+  if (matchedSale) {
+    return { kind: 'pos', record: matchedSale };
+  }
+
+  const orders = (await prisma.onlineOrder.findMany()) || [];
+  const matchedOrder = orders.find(
+    (o: any) => normalizeInvoiceCode(o.orderNumber) === target || normalizeInvoiceCode(o.id) === target
+  );
+  if (matchedOrder) {
+    return { kind: 'online', record: matchedOrder };
+  }
+
+  return null;
+}
+
+function computeReturnWindow(createdAtIso: string) {
+  const createdMs = new Date(createdAtIso).getTime();
+  const safeCreatedMs = Number.isFinite(createdMs) ? createdMs : Date.now();
+  const expiresMs = safeCreatedMs + SEVEN_DAYS_MS;
+  const nowMs = Date.now();
+  const remainingMs = Math.max(0, expiresMs - nowMs);
+  const daysElapsed = Math.max(0, Math.floor((nowMs - safeCreatedMs) / (24 * 60 * 60 * 1000)));
+  const daysRemaining = remainingMs > 0 ? Math.ceil(remainingMs / (24 * 60 * 60 * 1000)) : 0;
+  return {
+    expiresAt: new Date(expiresMs).toISOString(),
+    daysElapsed,
+    daysRemaining,
+    isWithinReturnWindow: nowMs <= expiresMs,
+  };
+}
+
+// POST /api/sales - Process complete POS Sale
+salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request, res: Response) => {
+  try {
+    const {
+      customerId,
+      customerName,
+      customerPhone,
+      customerAddress,
+      items,
+      discountAmount = 0,
+      paymentMethod = 'cash',
+      tenderAmount = 0,
+      notes,
+      splitDetails,
+    } = req.body;
+
+    const staffName = req.user ? `${req.user.name} (${req.user.role})` : req.body.staffName || 'Staff';
+
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, message: 'Cart items are required' });
+    }
+
+    // Execute atomic transaction for sale, historical snapshotting, and dual inventory reduction
+    const saleResult = await prisma.$transaction(async (tx) => {
+      // 1. Fetch settings for invoice prefix and tax
+      const settingsRecord = await tx.setting.findUnique({ where: { key: 'business_settings' } });
+      let settings: any = { invoicePrefix: 'INV-', taxEnabled: false, taxRatePercent: 0 };
+      if (settingsRecord) {
+        try {
+          settings = JSON.parse(settingsRecord.value);
+        } catch {}
+      }
+
+      // 2. Prepare and validate sale items with historical cost and price snapshots
+      const preparedItems: any[] = [];
+      let calculatedSubtotal = 0;
+      let calculatedTotalCost = 0;
+
+      for (const item of items) {
+        const fragrance = await tx.fragrance.findUnique({ where: { id: item.fragranceId } });
+        if (!fragrance) {
+          throw new Error(`Fragrance with ID ${item.fragranceId} not found`);
+        }
+
+        let bottle: any = null;
+        if (item.withBottle && item.bottleId) {
+          bottle = await tx.bottle.findUnique({ where: { id: item.bottleId } });
+          if (!bottle) {
+            throw new Error(`Bottle with ID ${item.bottleId} not found`);
+          }
+        }
+
+        const mlSize = Number(item.mlSize);
+        const quantity = Math.max(1, parseInt(item.quantity, 10) || 1);
+
+        // SNAPSHOT HISTORICAL VALUES DIRECTLY FROM MASTER AT TIME OF SALE
+        const costPerMlAtSale = roundMoney(Number(fragrance.costPerMl));
+        const pricePerMlAtSale = roundMoney(Number(fragrance.pricePerMl));
+        const bottleCostAtSale = item.withBottle && bottle ? roundMoney(Number(bottle.cost)) : 0;
+        const bottlePriceAtSale = item.withBottle && bottle ? roundMoney(Number(bottle.price)) : 0;
+
+        // Decimal financial calculations
+        const unitPrice = roundMoney(mlSize * pricePerMlAtSale + bottlePriceAtSale);
+        const unitCost = roundMoney(mlSize * costPerMlAtSale + bottleCostAtSale);
+        const lineSubtotal = roundMoney(unitPrice * quantity);
+        const lineCostTotal = roundMoney(unitCost * quantity);
+        const lineProfit = roundMoney(lineSubtotal - lineCostTotal);
+
+        calculatedSubtotal = roundMoney(calculatedSubtotal + lineSubtotal);
+        calculatedTotalCost = roundMoney(calculatedTotalCost + lineCostTotal);
+
+        preparedItems.push({
+          fragranceId: fragrance.id,
+          fragranceName: fragrance.name,
+          mlSize,
+          withBottle: Boolean(item.withBottle),
+          bottleId: bottle?.id || null,
+          bottleName: bottle?.name || null,
+          costPerMlAtSale,
+          pricePerMlAtSale,
+          bottleCostAtSale,
+          bottlePriceAtSale,
+          quantity,
+          unitCost,
+          unitPrice,
+          subtotal: lineSubtotal,
+          lineCostTotal,
+          lineProfit,
+          // Extra data for inventory deduction
+          totalMlDeduction: roundMoney(mlSize * quantity),
+          bottleDeduction: item.withBottle ? quantity : 0,
+        });
+      }
+
+      // 3. Tax and totals
+      const discount = roundMoney(Math.min(calculatedSubtotal, Number(discountAmount) || 0));
+      const taxableAmount = Math.max(0, roundMoney(calculatedSubtotal - discount));
+      const taxRate = settings.taxEnabled ? roundMoney(Number(settings.taxRatePercent) || 0) : 0;
+      const taxAmount = settings.taxEnabled ? roundMoney(taxableAmount * (taxRate / 100)) : 0;
+      const grandTotal = roundMoney(taxableAmount + taxAmount);
+      const grossProfit = roundMoney(taxableAmount - calculatedTotalCost);
+
+      const tender = Math.max(grandTotal, Number(tenderAmount) || grandTotal);
+      const changeDue = roundMoney(Math.max(0, tender - grandTotal));
+
+      // 4. Generate short unique invoice number (e.g. INV10009)
+      const invoiceNumber = await getNextInvoiceNumber();
+
+      // 5. Create Sale record
+      const createdSale = await tx.sale.create({
+        data: {
+          invoiceNumber,
+          subtotal: calculatedSubtotal,
+          totalCost: calculatedTotalCost,
+          discountAmount: discount,
+          taxRatePercent: taxRate,
+          taxAmount,
+          grandTotal,
+          grossProfit,
+          paymentMethod,
+          tenderAmount: tender,
+          changeDue,
+          splitDetails: splitDetails ? JSON.stringify(splitDetails) : null,
+          notes: notes?.trim() || null,
+          staffName,
+          customerId: customerId || null,
+          customerName: customerName?.trim() || 'Walk-in Customer',
+          customerPhone: customerPhone?.trim() || null,
+          customerAddress: customerAddress?.trim() || null,
+          items: {
+            create: preparedItems.map((pi) => ({
+              fragranceId: pi.fragranceId,
+              fragranceName: pi.fragranceName,
+              mlSize: pi.mlSize,
+              withBottle: pi.withBottle,
+              bottleId: pi.bottleId,
+              bottleName: pi.bottleName,
+              costPerMlAtSale: pi.costPerMlAtSale,
+              pricePerMlAtSale: pi.pricePerMlAtSale,
+              bottleCostAtSale: pi.bottleCostAtSale,
+              bottlePriceAtSale: pi.bottlePriceAtSale,
+              quantity: pi.quantity,
+              unitCost: pi.unitCost,
+              unitPrice: pi.unitPrice,
+              subtotal: pi.subtotal,
+              lineCostTotal: pi.lineCostTotal,
+              lineProfit: pi.lineProfit,
+            })),
+          },
+        },
+        include: {
+          items: true,
+          customer: true,
+        },
+      });
+
+      // 6. Reduce inventory and record inventory transactions
+      for (const pi of preparedItems) {
+        // A. Fragrance ML stock reduction
+        const currentFrag = await tx.fragrance.findUnique({ where: { id: pi.fragranceId } });
+        if (currentFrag) {
+          const prevMl = Number(currentFrag.stockMl);
+          const newMl = roundMoney(Math.max(0, prevMl - pi.totalMlDeduction));
+
+          await tx.fragrance.update({
+            where: { id: pi.fragranceId },
+            data: { stockMl: newMl },
+          });
+
+          await tx.inventoryTransaction.create({
+            data: {
+              itemType: 'fragrance',
+              itemId: pi.fragranceId,
+              itemName: pi.fragranceName,
+              movementType: 'sale',
+              quantityChange: -pi.totalMlDeduction,
+              previousStock: prevMl,
+              newStock: newMl,
+              unit: 'ML',
+              saleId: createdSale.id,
+              invoiceNumber: createdSale.invoiceNumber,
+              performedBy: staffName,
+              notes: `POS Sale ${createdSale.invoiceNumber} (${pi.mlSize} ML x ${pi.quantity})`,
+            },
+          });
+        }
+
+        // B. Bottle stock reduction (if bottle selected)
+        if (pi.withBottle && pi.bottleId) {
+          const currentBottle = await tx.bottle.findUnique({ where: { id: pi.bottleId } });
+          if (currentBottle) {
+            const prevPieces = currentBottle.stockPieces;
+            const newPieces = Math.max(0, prevPieces - pi.bottleDeduction);
+
+            await tx.bottle.update({
+              where: { id: pi.bottleId },
+              data: { stockPieces: newPieces },
+            });
+
+            await tx.inventoryTransaction.create({
+              data: {
+                itemType: 'bottle',
+                itemId: pi.bottleId,
+                itemName: pi.bottleName || currentBottle.name,
+                movementType: 'sale',
+                quantityChange: -pi.bottleDeduction,
+                previousStock: prevPieces,
+                newStock: newPieces,
+                unit: 'Pieces',
+                saleId: createdSale.id,
+                invoiceNumber: createdSale.invoiceNumber,
+                performedBy: staffName,
+                notes: `POS Sale ${createdSale.invoiceNumber} (${pi.bottleDeduction} bottle(s))`,
+              },
+            });
+          }
+        }
+      }
+
+      // 7. Update Customer history if assigned
+      if (customerId) {
+        const existingCust = await tx.customer.findUnique({ where: { id: customerId } });
+        const currentOrders = Number(existingCust?.totalOrdersCount) || 0;
+        const currentSpent = Number(existingCust?.totalSpent) || 0;
+        await tx.customer.update({
+          where: { id: customerId },
+          data: {
+            totalOrdersCount: currentOrders + 1,
+            totalSpent: Math.round((currentSpent + grandTotal + Number.EPSILON) * 100) / 100,
+          },
+        });
+      }
+
+      return createdSale;
+    });
+
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.username || 'staff',
+      action: 'SALE_COMPLETED',
+      entity: 'SALE',
+      entityId: saleResult.id,
+      newValue: { invoiceNumber: saleResult.invoiceNumber, grandTotal: Number(saleResult.grandTotal) },
+      notes: `POS Sale ${saleResult.invoiceNumber} completed for Rs ${saleResult.grandTotal} by ${staffName}.`,
+      ipAddress: req.ip,
+    });
+
+    // Format response matching frontend expectations
+    const formatted = {
+      ...saleResult,
+      subtotal: Number(saleResult.subtotal),
+      totalCost: Number(saleResult.totalCost),
+      discountAmount: Number(saleResult.discountAmount),
+      taxRatePercent: Number(saleResult.taxRatePercent),
+      taxAmount: Number(saleResult.taxAmount),
+      grandTotal: Number(saleResult.grandTotal),
+      grossProfit: Number(saleResult.grossProfit),
+      tenderAmount: Number(saleResult.tenderAmount),
+      changeDue: Number(saleResult.changeDue),
+      splitDetails: saleResult.splitDetails ? JSON.parse(saleResult.splitDetails) : undefined,
+      items: saleResult.items.map((it) => ({
+        ...it,
+        mlSize: Number(it.mlSize),
+        costPerMlAtSale: Number(it.costPerMlAtSale),
+        pricePerMlAtSale: Number(it.pricePerMlAtSale),
+        bottleCostAtSale: Number(it.bottleCostAtSale),
+        bottlePriceAtSale: Number(it.bottlePriceAtSale),
+        unitCost: Number(it.unitCost),
+        unitPrice: Number(it.unitPrice),
+        subtotal: Number(it.subtotal),
+        lineCostTotal: Number(it.lineCostTotal),
+        lineProfit: Number(it.lineProfit),
+      })),
+    };
+
+    res.status(201).json({ success: true, data: formatted });
+  } catch (error: any) {
+    console.error('Error completing POS sale:', error);
+    res.status(400).json({ success: false, message: error.message || 'Failed to complete sale' });
+  }
+});
+
+// GET /api/sales - List recent sales (Authenticated, Role-redacted financials)
+salesRouter.get('/', authenticateUser, requireStaffOrAdmin, async (req: Request, res: Response) => {
+  try {
+    const canViewCostAndProfit = req.user?.role === 'ADMIN';
+    const limit = Math.min(100, parseInt(req.query.limit as string, 10) || 50);
+    const sales = await prisma.sale.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+      include: {
+        items: true,
+        customer: true,
+      },
+    });
+
+    const formatted = sales.map((sale) => ({
+      ...sale,
+      subtotal: Number(sale.subtotal),
+      totalCost: canViewCostAndProfit ? Number(sale.totalCost) : 0,
+      discountAmount: Number(sale.discountAmount),
+      taxRatePercent: Number(sale.taxRatePercent),
+      taxAmount: Number(sale.taxAmount),
+      grandTotal: Number(sale.grandTotal),
+      grossProfit: canViewCostAndProfit ? Number(sale.grossProfit) : 0,
+      tenderAmount: Number(sale.tenderAmount),
+      changeDue: Number(sale.changeDue),
+      splitDetails: sale.splitDetails ? JSON.parse(sale.splitDetails) : undefined,
+      items: sale.items.map((it) => ({
+        ...it,
+        mlSize: Number(it.mlSize),
+        costPerMlAtSale: canViewCostAndProfit ? Number(it.costPerMlAtSale) : 0,
+        pricePerMlAtSale: Number(it.pricePerMlAtSale),
+        bottleCostAtSale: canViewCostAndProfit ? Number(it.bottleCostAtSale) : 0,
+        bottlePriceAtSale: Number(it.bottlePriceAtSale),
+        unitCost: canViewCostAndProfit ? Number(it.unitCost) : 0,
+        unitPrice: Number(it.unitPrice),
+        subtotal: Number(it.subtotal),
+        lineCostTotal: canViewCostAndProfit ? Number(it.lineCostTotal) : 0,
+        lineProfit: canViewCostAndProfit ? Number(it.lineProfit) : 0,
+      })),
+    }));
+
+    res.json({ success: true, data: formatted });
+  } catch (error: any) {
+    console.error('Error fetching sales:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch sales' });
+  }
+});
+
+// GET /api/sales/claims - List customer return/exchange/complaint claims (Staff/Admin)
+salesRouter.get('/claims', authenticateUser, requireStaffOrAdmin, async (_req: Request, res: Response) => {
+  try {
+    const claims = (await prisma.saleClaim.findMany({ orderBy: { createdAt: 'desc' } })) || [];
+    res.json({ success: true, data: claims });
+  } catch (error: any) {
+    console.error('Error fetching sale claims:', error);
+    res.status(500).json({ success: false, message: 'Failed to load claims' });
+  }
+});
+
+// PATCH /api/sales/claims/:id - Update claim status (Staff/Admin)
+salesRouter.patch('/claims/:id', authenticateUser, requireStaffOrAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { status, staffNotes } = req.body || {};
+    const allowedStatuses = ['Open', 'In Review', 'Approved', 'Resolved', 'Rejected'];
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid claim status.' });
+    }
+    const existing = await prisma.saleClaim.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Claim not found.' });
+    }
+    const updated = await prisma.saleClaim.update({
+      where: { id },
+      data: {
+        status,
+        staffNotes: staffNotes !== undefined ? String(staffNotes).trim().slice(0, 500) : existing.staffNotes,
+        resolvedBy: req.user?.fullName || req.user?.name || req.user?.username || 'Staff',
+      },
+    });
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.username || 'staff',
+      action: 'SALE_CLAIM_UPDATED',
+      entity: 'SALE_CLAIM',
+      entityId: id,
+      newValue: { status, invoiceNumber: existing.invoiceNumber },
+      notes: `Claim ${existing.ticketNumber} updated to ${status}.`,
+      ipAddress: req.ip,
+    });
+    res.json({ success: true, data: updated });
+  } catch (error: any) {
+    console.error('Error updating claim:', error);
+    res.status(500).json({ success: false, message: 'Failed to update claim' });
+  }
+});
+
+// GET /api/sales/verify/:code - Public non-PII receipt verification for QR scan (/sale/:code)
+salesRouter.get('/verify/:code', async (req: Request, res: Response) => {
+  try {
+    const code = String(req.params.code || '').trim();
+    const matched = await findRecordByCode(code);
+    if (!matched) {
+      return res.status(404).json({
+        success: false,
+        message: 'Receipt not found. Please check the invoice code printed on your ZYROG slip.',
+      });
+    }
+
+    const { kind, record } = matched;
+    const invoiceNumber = kind === 'pos' ? record.invoiceNumber : record.orderNumber;
+    const shortCode = normalizeInvoiceCode(invoiceNumber);
+    const createdAt = record.createdAt || new Date().toISOString();
+    const windowInfo = computeReturnWindow(createdAt);
+
+    const settingsRec = await prisma.setting.findUnique({ where: { key: 'business_settings' } });
+    let storeName = 'ZYROG';
+    let storePhone = '+92 300 1234567';
+    let returnPolicy = 'Unopened bottles can be exchanged or returned within 7 days with your original verified receipt.';
+    if (settingsRec?.value) {
+      try {
+        const parsed = JSON.parse(settingsRec.value);
+        if (parsed.businessName) storeName = parsed.businessName;
+        if (parsed.phone) storePhone = parsed.phone;
+        if (parsed.returnPolicyMessage) returnPolicy = parsed.returnPolicyMessage;
+      } catch {}
+    }
+
+    const allClaims = (await prisma.saleClaim.findMany({ orderBy: { createdAt: 'desc' } })) || [];
+    const matchingClaims = allClaims
+      .filter((c: any) => normalizeInvoiceCode(c.invoiceNumber) === shortCode)
+      .map((c: any) => ({
+        id: c.id,
+        ticketNumber: c.ticketNumber,
+        type: c.type,
+        reason: c.reason,
+        status: c.status,
+        createdAt: c.createdAt,
+        staffNotes: c.staffNotes || null,
+      }));
+
+    const items = (record.items || []).map((it: any) => ({
+      name: it.fragranceName || 'ZYROG Fragrance',
+      mlSize: Number(it.mlSize) || 0,
+      quantity: Number(it.quantity) || 1,
+      unitPrice: Number(it.unitPrice) || 0,
+      subtotal: Number(it.subtotal) || 0,
+      bottleLabel: kind === 'pos' ? (it.withBottle ? it.bottleName || `${it.mlSize}ML Flacon` : 'Oil Refill') : `${it.mlSize}ML Flacon`,
+    }));
+
+    const customerDisplay = record.customerName
+      ? String(record.customerName).split(' ')[0]
+      : 'Valued Client';
+
+    res.json({
+      success: true,
+      data: {
+        verified: true,
+        source: kind === 'pos' ? 'In-Store Boutique POS' : 'Official Online Store',
+        invoiceNumber,
+        shortCode,
+        storeName,
+        storePhone,
+        returnPolicy,
+        customerFirstName: customerDisplay,
+        phoneHint: maskPhone(record.customerPhone),
+        createdAt,
+        status: record.status || 'completed',
+        paymentMethod: String(record.paymentMethod || 'cash').toUpperCase(),
+        subtotal: Number(record.subtotal) || 0,
+        discountAmount: Number(record.discountAmount) || 0,
+        taxAmount: Number(record.taxAmount) || 0,
+        grandTotal: Number(record.grandTotal) || 0,
+        items,
+        ...windowInfo,
+        claims: matchingClaims,
+      },
+    });
+  } catch (error: any) {
+    console.error('Error verifying receipt:', error);
+    res.status(500).json({ success: false, message: 'Unable to verify receipt right now.' });
+  }
+});
+
+// POST /api/sales/verify/:code/claim - Public 7-day return / exchange / complaint request
+salesRouter.post('/verify/:code/claim', async (req: Request, res: Response) => {
+  try {
+    const code = String(req.params.code || '').trim();
+    const matched = await findRecordByCode(code);
+    if (!matched) {
+      return res.status(404).json({ success: false, message: 'Verified receipt not found.' });
+    }
+
+    const invoiceNumber = matched.kind === 'pos' ? matched.record.invoiceNumber : matched.record.orderNumber;
+    const windowInfo = computeReturnWindow(matched.record.createdAt || new Date().toISOString());
+
+    if (!windowInfo.isWithinReturnWindow) {
+      return res.status(400).json({
+        success: false,
+        message: 'The 7-day return & complaint window for this purchase has expired. Please reach out to Support for further assistance.',
+      });
+    }
+
+    const rawType = String(req.body?.type || '').toLowerCase().trim();
+    const type = ['return', 'exchange', 'complaint'].includes(rawType) ? rawType : null;
+    const reason = String(req.body?.reason || '').trim().slice(0, 140);
+    const message = String(req.body?.message || '').trim().slice(0, 1000);
+    const contactPhone = String(req.body?.contactPhone || '').trim().slice(0, 32);
+
+    if (!type) {
+      return res.status(400).json({ success: false, message: 'Please choose Return, Exchange, or Complaint.' });
+    }
+    if (!reason || reason.length < 3) {
+      return res.status(400).json({ success: false, message: 'Please select or enter a brief reason.' });
+    }
+    if (!message || message.length < 10) {
+      return res.status(400).json({ success: false, message: 'Please describe your issue in at least 10 characters.' });
+    }
+    if (!contactPhone || contactPhone.replace(/\D/g, '').length < 7) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid contact phone number.' });
+    }
+
+    const existingCount = await prisma.saleClaim.count();
+    const ticketNumber = `CLM-${1001 + existingCount}`;
+
+    const created = await prisma.saleClaim.create({
+      data: {
+        ticketNumber,
+        invoiceNumber,
+        shortCode: normalizeInvoiceCode(invoiceNumber),
+        saleSource: matched.kind,
+        type,
+        reason,
+        message,
+        contactPhone,
+        customerName: matched.record.customerName || 'Customer',
+        status: 'Open',
+        staffNotes: null,
+        resolvedBy: null,
+      },
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Your request has been logged with our boutique care team.',
+      data: {
+        id: created.id,
+        ticketNumber: created.ticketNumber,
+        type: created.type,
+        reason: created.reason,
+        status: created.status,
+        createdAt: created.createdAt,
+      },
+    });
+  } catch (error: any) {
+    console.error('Error creating sale claim:', error);
+    res.status(500).json({ success: false, message: 'Failed to submit request.' });
+  }
+});
+
+// GET /api/sales/:id - Retrieve sale details (Authenticated, Role-redacted financials)
+salesRouter.get('/:id', authenticateUser, requireStaffOrAdmin, async (req: Request, res: Response) => {
+  try {
+    const canViewCostAndProfit = req.user?.role === 'ADMIN';
+    const { id } = req.params;
+    const sale = await prisma.sale.findFirst({
+      where: {
+        OR: [{ id }, { invoiceNumber: id }],
+      },
+      include: {
+        items: true,
+        customer: true,
+      },
+    });
+
+    if (!sale) {
+      return res.status(404).json({ success: false, message: 'Sale not found' });
+    }
+
+    const formatted = {
+      ...sale,
+      subtotal: Number(sale.subtotal),
+      totalCost: canViewCostAndProfit ? Number(sale.totalCost) : 0,
+      discountAmount: Number(sale.discountAmount),
+      taxRatePercent: Number(sale.taxRatePercent),
+      taxAmount: Number(sale.taxAmount),
+      grandTotal: Number(sale.grandTotal),
+      grossProfit: canViewCostAndProfit ? Number(sale.grossProfit) : 0,
+      tenderAmount: Number(sale.tenderAmount),
+      changeDue: Number(sale.changeDue),
+      splitDetails: sale.splitDetails ? JSON.parse(sale.splitDetails) : undefined,
+      items: sale.items.map((it) => ({
+        ...it,
+        mlSize: Number(it.mlSize),
+        costPerMlAtSale: canViewCostAndProfit ? Number(it.costPerMlAtSale) : 0,
+        pricePerMlAtSale: Number(it.pricePerMlAtSale),
+        bottleCostAtSale: canViewCostAndProfit ? Number(it.bottleCostAtSale) : 0,
+        bottlePriceAtSale: Number(it.bottlePriceAtSale),
+        unitCost: canViewCostAndProfit ? Number(it.unitCost) : 0,
+        unitPrice: Number(it.unitPrice),
+        subtotal: Number(it.subtotal),
+        lineCostTotal: canViewCostAndProfit ? Number(it.lineCostTotal) : 0,
+        lineProfit: canViewCostAndProfit ? Number(it.lineProfit) : 0,
+      })),
+    };
+
+    res.json({ success: true, data: formatted });
+  } catch (error: any) {
+    console.error('Error fetching sale details:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch sale details' });
+  }
+});

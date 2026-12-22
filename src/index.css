@@ -1,0 +1,417 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ========================================================
+   ZYROG OFFICIAL BRAND PALETTE (Bordeaux · Rosewood · Blush)
+   Zero neon glows — refined matte luxury & crisp editorial contrast
+   ======================================================== */
+:root {
+  --night-bordeaux: #590d22ff;
+  --dark-amaranth: #800f2fff;
+  --cherry-rose: #a4133cff;
+  --rosewood: #c9184aff;
+  --bubblegum-pink: #ff4d6dff;
+  --bubblegum-pink-2: #ff758fff;
+  --cotton-candy: #ff8fa3ff;
+  --cherry-blossom: #ffb3c1ff;
+  --pastel-pink: #ffccd5ff;
+  --lavender-blush: #fff0f3ff;
+
+  --surface-light: #fffafb;
+  --surface-blush: #fff0f3;
+  --surface-dark: #13060a;
+  --surface-dark-elevated: #1d0b11;
+  --surface-dark-card: #220d14;
+}
+
+@theme {
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  --color-bordeaux: #590d22;
+  --color-amaranth: #800f2f;
+  --color-cherry: #a4133c;
+  --color-rosewood: #c9184a;
+  --color-bubblegum: #ff4d6d;
+  --color-bubblegum-soft: #ff758f;
+  --color-cotton: #ff8fa3;
+  --color-blossom: #ffb3c1;
+  --color-pastel: #ffccd5;
+  --color-blush: #fff0f3;
+
+  --color-gold-300: #ffccd5;
+  --color-gold-400: #ff8fa3;
+  --color-gold-500: #c9184a;
+  --color-gold-600: #800f2f;
+  --color-atelier-950: #110509;
+  --color-atelier-900: #19080e;
+  --color-atelier-850: #210b12;
+  --color-atelier-800: #2b1019;
+  --color-atelier-750: #381520;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    overflow-x: clip;
+    margin: 0;
+    padding: 0;
+    background-color: #fff0f3;
+    color: #2b0b15;
+  }
+
+  .dark body {
+    background-color: #13060a;
+    color: #fff0f3;
+  }
+}
+
+/* ========================================================
+   MATTE LUXURY SURFACES & CONTROLS (NO NEON EFFECTS)
+   Legacy class names mapped cleanly so every modal stays refined
+   ======================================================== */
+.zyrog-card {
+  background: #ffffff;
+  border: 1px solid rgba(89, 13, 34, 0.14);
+  transition: border-color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+}
+.dark .zyrog-card {
+  background: #1d0b11;
+  border: 1px solid rgba(255, 204, 213, 0.14);
+}
+
+.neon-card-amber,
+.neon-card-cyan,
+.neon-card-emerald,
+.neon-card-purple,
+.neon-card-rose {
+  background: #1d0b11;
+  border: 1px solid rgba(255, 179, 193, 0.18);
+  box-shadow: 0 8px 24px rgba(10, 2, 5, 0.35);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+  position: relative;
+}
+.neon-card-amber:hover,
+.neon-card-cyan:hover,
+.neon-card-emerald:hover,
+.neon-card-purple:hover,
+.neon-card-rose:hover {
+  border-color: rgba(255, 143, 163, 0.42);
+}
+
+.neon-btn-amber,
+.neon-btn-cyan,
+.neon-btn-emerald {
+  background: #a4133c;
+  color: #fff0f3;
+  border: 1px solid rgba(255, 179, 193, 0.22);
+  box-shadow: none;
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+.neon-btn-amber:hover,
+.neon-btn-cyan:hover,
+.neon-btn-emerald:hover {
+  background: #c9184a;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.neon-badge-amber {
+  background: rgba(164, 19, 60, 0.18);
+  border: 1px solid rgba(255, 143, 163, 0.32);
+  color: #ffb3c1;
+  box-shadow: none;
+}
+.neon-badge-emerald {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  color: #6ee7b7;
+  box-shadow: none;
+}
+.neon-badge-cyan {
+  background: rgba(201, 24, 74, 0.16);
+  border: 1px solid rgba(255, 179, 193, 0.3);
+  color: #ffccd5;
+  box-shadow: none;
+}
+.neon-badge-purple {
+  background: rgba(128, 15, 47, 0.24);
+  border: 1px solid rgba(255, 179, 193, 0.3);
+  color: #ffb3c1;
+  box-shadow: none;
+}
+
+/* ========================================================
+   2D PERFUME BOTTLE & MIST SPRAY MICRO-INTERACTION
+   Compositor-only (transform + opacity)
+   ======================================================== */
+@keyframes zyrogMistPuff {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.35);
+  }
+  20% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--mist-tx, 26px), var(--mist-ty, -18px), 0) scale(2.1);
+  }
+}
+
+@keyframes zyrogBottlePop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.76);
+  }
+  30% {
+    opacity: 1;
+    transform: translate3d(0, -1px, 0) scale(1.04);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.92);
+  }
+}
+
+@keyframes zyrogAtomizerPress {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(2.5px);
+  }
+}
+
+.zyrog-mist-particle {
+  animation: zyrogMistPuff 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.zyrog-bottle-flash {
+  animation: zyrogBottlePop 580ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.zyrog-atomizer-press {
+  animation: zyrogAtomizerPress 360ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zyrog-mist-particle,
+  .zyrog-bottle-flash,
+  .zyrog-atomizer-press {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+}
+
+/* ========================================================
+   REFINED SCROLLBAR (BORDEAUX / ROSEWOOD)
+   ======================================================== */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(89, 13, 34, 0.08);
+}
+.dark ::-webkit-scrollbar-track {
+  background: rgba(19, 6, 10, 0.75);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(164, 19, 60, 0.38);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(201, 24, 74, 0.72);
+}
+
+.custom-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(164, 19, 60, 0.42) transparent;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* ========================================================
+   80MM THERMAL RECEIPT PRINT ENGINE (WINDOWS & BLACK COPPER COMPLIANT)
+   - Top-level @page rule (W3C spec compliant) for zero-margin thermal rolls
+   - @media screen safeguards to ensure screen layout is 100% visible
+   - @media print cleanly isolated to print operations only
+   ======================================================== */
+
+@page {
+  margin: 0mm;
+}
+
+@media screen {
+  html, body {
+    width: 100%;
+    min-height: 100%;
+    overflow-x: clip;
+  }
+  #root {
+    width: 100%;
+    min-height: 100%;
+    display: block;
+    visibility: visible;
+  }
+}
+
+@media print {
+  html, body {
+    width: 80mm !important;
+    max-width: 80mm !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    vertical-align: top !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* 1. Explicitly hide non-printable UI elements */
+  .no-print,
+  .no-print *,
+  .neon-toast-container {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    max-height: 0 !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+  }
+
+  /* 2. Hide app header & main workspace outside the receipt modal during print */
+  body > #root > div > header,
+  body > #root > div > main {
+    display: none !important;
+    height: 0 !important;
+    max-height: 0 !important;
+    overflow: hidden !important;
+  }
+
+  /* 3. Unconstrain root & fixed/overflow modal containers ONLY during print */
+  #root,
+  #root > div,
+  .fixed,
+  .overflow-hidden,
+  .overflow-auto,
+  .custom-scroll,
+  .neon-card-amber,
+  .receipt-zoom-wrapper,
+  [class*="backdrop-blur"] {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    width: 80mm !important;
+    max-width: 80mm !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* 4. Make #printable-receipt and all its descendants 100% visible with crisp black ink */
+  #printable-receipt,
+  #printable-receipt * {
+    visibility: visible !important;
+    opacity: 1 !important;
+    color: #000000 !important;
+    border-color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* 5. Exact 72mm printable width on 80mm Black Copper thermal roll, strictly top-aligned */
+  #printable-receipt {
+    display: block !important;
+    position: static !important;
+    top: 0 !important;
+    left: 0 !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    width: 72mm !important;
+    max-width: 72mm !important;
+    min-width: 72mm !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 auto !important;
+    padding: 1.5mm 1.5mm 3mm 1.5mm !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: Arial, 'Segoe UI', 'Liberation Sans', Helvetica, sans-serif !important;
+    font-size: 12px !important;
+    line-height: 1.3 !important;
+    font-weight: 700 !important;
+    font-variant-numeric: tabular-nums !important;
+    text-rendering: geometricPrecision !important;
+    -webkit-font-smoothing: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    transform: none !important;
+    overflow: visible !important;
+  }
+
+  #printable-receipt * {
+    background-color: transparent !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  /* 6. Center and sharpen logos and QR codes for 203 DPI thermal heads */
+  #printable-receipt img,
+  #printable-receipt svg {
+    display: block !important;
+    margin: 0 auto !important;
+    max-width: 100% !important;
+    mix-blend-mode: normal !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

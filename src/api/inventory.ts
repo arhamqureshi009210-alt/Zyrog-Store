@@ -1,0 +1,45 @@
+import { apiClient } from './client';
+import { Fragrance, Bottle, InventoryMovement } from '../types/pos';
+
+export interface InventoryResponse {
+  fragrances: Fragrance[];
+  bottles: Bottle[];
+}
+
+export const inventoryApi = {
+  getInventory: async (): Promise<InventoryResponse> => {
+    return apiClient<InventoryResponse>('/inventory');
+  },
+
+  getTransactions: async (): Promise<InventoryMovement[]> => {
+    return apiClient<InventoryMovement[]>('/inventory/transactions');
+  },
+
+  adjustStock: async (data: {
+    itemType: 'fragrance' | 'bottle';
+    itemId: string;
+    quantityChange: number;
+    movementType?: string;
+    notes?: string;
+    performedBy?: string;
+  }): Promise<{ transaction: InventoryMovement; newStock: number }> => {
+    return apiClient<{ transaction: InventoryMovement; newStock: number }>('/inventory/adjust', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  createBottle: async (data: Partial<Bottle>): Promise<Bottle> => {
+    return apiClient<Bottle>('/inventory/bottles', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  updateBottle: async (id: string, data: Partial<Bottle>): Promise<Bottle> => {
+    return apiClient<Bottle>(`/inventory/bottles/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+};
