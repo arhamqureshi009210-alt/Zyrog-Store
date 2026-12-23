@@ -27,8 +27,8 @@ export default defineConfig(() => {
           name: 'ZYROG Luxury Perfumes',
           short_name: 'ZYROG',
           description: 'Luxury Extrait de Parfum Boutique with Interactive 3D Flacons, Nationwide COD & Order Verification',
-          theme_color: '#590d22',
-          background_color: '#fffbfa',
+          theme_color: '#062B2F',
+          background_color: '#E8F1EF',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',
@@ -67,6 +67,10 @@ export default defineConfig(() => {
             /^\/google[a-z0-9]+\.html$/,
           ],
           runtimeCaching: [
+            {
+              urlPattern: /^\/api\/.*/i,
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

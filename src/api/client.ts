@@ -139,6 +139,7 @@ export async function apiClient<T = any>(
 
   const config: RequestInit = {
     credentials: 'same-origin',
+    cache: 'no-store',
     ...options,
     headers: {
       ...defaultHeaders,

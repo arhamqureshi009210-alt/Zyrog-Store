@@ -33,14 +33,19 @@ export function useRouteSeo({ pathname, config, activeProduct }: SeoRouteParams)
     const brand = config.brandName || 'ZYROG';
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const canonicalUrl = `${origin}${cleanPath === '/' ? '/' : cleanPath}`;
-    const ogImage = `${origin}/og-preview.jpg`;
+    const ogImage = activeProduct?.imageUrl?.startsWith('http')
+      ? activeProduct.imageUrl
+      : activeProduct?.imageUrl?.startsWith('/')
+      ? `${origin}${activeProduct.imageUrl}`
+      : `${origin}/og-preview.jpg`;
+    const contactEmail = config.contactEmail || 'zyrog.fragrance@gmail.com';
 
     let title = `${brand} — Artisanal Perfumes & Concentrated Extraits in Pakistan`;
     let description =
       'Shop ZYROG concentrated extraits in 18ML, 30ML, and 50ML bottles. Crafted in small batches with nationwide Cash on Delivery across Pakistan.';
     let noIndex = false;
 
-    if (cleanPath === '/shop') {
+    if (cleanPath === '/shop' || cleanPath.startsWith('/collection/')) {
       title = `Shop Perfumes | ${brand}`;
       description =
         'Browse ZYROG signature, men, women, and unisex perfumes in 18ML, 30ML, and 50ML flacons with filterable notes and pricing.';
@@ -50,7 +55,7 @@ export function useRouteSeo({ pathname, config, activeProduct }: SeoRouteParams)
       description = `${activeProduct.description} Notes: ${activeProduct.topNotes.join(', ')} & ${activeProduct.baseNotes.join(', ')}. Starting from Rs. ${lowestPrice.toLocaleString()}.`;
     } else if (cleanPath === '/scent-finder') {
       title = `Scent Finder | ${brand}`;
-      description = 'Answer 4 short questions to discover your ideal ZYROG perfume match.';
+      description = 'Answer 3 short questions to discover your ideal ZYROG perfume match.';
     } else if (cleanPath === '/track') {
       title = `Track Order | ${brand}`;
       description = 'Verify and track your ZYROG order status in real time with your order number and phone.';
@@ -67,7 +72,7 @@ export function useRouteSeo({ pathname, config, activeProduct }: SeoRouteParams)
       description = config.aboutStory.slice(0, 155);
     } else if (cleanPath === '/contact') {
       title = `Contact Us | ${brand}`;
-      description = `Contact ${brand} at ${config.contactPhone} or visit ${config.contactAddress}.`;
+      description = `Contact ${brand} at ${config.contactPhone} (${contactEmail}) or visit ${config.contactAddress}.`;
     } else if (cleanPath === '/shipping') {
       title = `Shipping & Delivery | ${brand}`;
       description = `Nationwide Pakistan delivery: Rs. ${config.shippingFeePkr} flat rate or complimentary above Rs. ${config.freeShippingThresholdPkr.toLocaleString()}.`;
@@ -97,6 +102,8 @@ export function useRouteSeo({ pathname, config, activeProduct }: SeoRouteParams)
     document.title = title;
     setMetaTag('name', 'description', description);
     setMetaTag('property', 'og:title', title);
+    setMetaTag('property', 'og:site_name', `${brand} FRAGRANCE`);
+    setMetaTag('property', 'og:locale', 'en_PK');
     setMetaTag('property', 'og:description', description);
     setMetaTag('property', 'og:url', canonicalUrl);
     setMetaTag('property', 'og:image', ogImage);
@@ -107,7 +114,7 @@ export function useRouteSeo({ pathname, config, activeProduct }: SeoRouteParams)
     setMetaTag('name', 'robots', noIndex ? 'noindex,nofollow' : 'index,follow');
     setCanonical(canonicalUrl);
 
-    // Structured Data (JSON-LD)
+    // Structured Data (JSON-LD) for Google Rich Results
     const scriptId = 'zyrog-jsonld';
     let scriptEl = document.getElementById(scriptId) as HTMLScriptElement | null;
     if (!scriptEl) {
@@ -117,15 +124,27 @@ export function useRouteSeo({ pathname, config, activeProduct }: SeoRouteParams)
       document.head.appendChild(scriptEl);
     }
 
+    const baseSiteUrl = origin || 'http://localhost:3000';
     const graph: any[] = [
       {
-        '@type': 'Organization',
-        name: brand,
-        url: origin || 'https://zyrogfragrance.com',
-        logo: `${origin}/pwa-192x192.png`,
+        '@type': 'Store',
+        name: `${brand} FRAGRANCE`,
+        description,
+        url: baseSiteUrl,
+        logo: `${baseSiteUrl}/pwa-192x192.png`,
+        image: `${baseSiteUrl}/og-preview.jpg`,
+        email: contactEmail,
+        telephone: config.contactPhone,
+        priceRange: 'PKR 619 - PKR 1,829',
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: config.contactAddress,
+          addressCountry: 'PK',
+        },
         contactPoint: {
           '@type': 'ContactPoint',
           telephone: config.contactPhone,
+          email: contactEmail,
           contactType: 'customer service',
           areaServed: 'PK',
         },
@@ -133,10 +152,10 @@ export function useRouteSeo({ pathname, config, activeProduct }: SeoRouteParams)
       {
         '@type': 'WebSite',
         name: brand,
-        url: origin || 'https://zyrogfragrance.com',
+        url: baseSiteUrl,
         potentialAction: {
           '@type': 'SearchAction',
-          target: `${origin}/shop?q={search_term_string}`,
+          target: `${baseSiteUrl}/shop?q={search_term_string}`,
           'query-input': 'required name=search_term_string',
         },
       },

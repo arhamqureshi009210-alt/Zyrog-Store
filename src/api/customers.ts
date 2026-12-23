@@ -19,4 +19,11 @@ export const customersApi = {
       body: JSON.stringify(data),
     });
   },
+
+  payCredit: async (id: string, amount: number, notes?: string): Promise<Customer> => {
+    return apiClient<Customer>(`/customers/${id}/pay-credit`, {
+      method: 'POST',
+      body: JSON.stringify({ amount, notes }),
+    });
+  },
 };

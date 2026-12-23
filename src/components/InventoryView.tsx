@@ -1,66 +1,101 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Boxes, 
   Droplet, 
   Package, 
   History, 
   Plus, 
   ArrowUpRight, 
-  ArrowDownLeft, 
-  AlertTriangle, 
   Search,
-  Filter,
   CheckCircle2,
-  X
+  X,
+  FlaskConical,
+  Trash2,
+  Save,
+  ShieldCheck
 } from 'lucide-react';
 import { 
   Fragrance, 
   Bottle, 
   InventoryMovement, 
   BusinessSettings, 
-  InventoryMovementType 
+  InventoryMovementType,
+  LiquidStockState,
+  MlMixFormula
 } from '../types/pos';
+import { DEFAULT_LIQUID_STOCK, DEFAULT_ML_MIX_FORMULAS } from '../data/initialData';
 import { formatMoney } from '../utils/money';
 
 interface InventoryViewProps {
   fragrances: Fragrance[];
   bottles: Bottle[];
+  liquidStock?: LiquidStockState;
+  mixFormulas?: MlMixFormula[];
   movements: InventoryMovement[];
   settings: BusinessSettings;
   staffName: string;
   onRecordMovement: (params: {
-    itemType: 'fragrance' | 'bottle';
+    itemType: 'fragrance' | 'bottle' | 'liquid';
     itemId: string;
     movementType: InventoryMovementType;
     quantityChange: number;
     performedBy: string;
     notes?: string;
   }) => void;
+  onUpdateLiquidSettings?: (
+    patch: Partial<Pick<LiquidStockState, 'name' | 'minStockAlertMl' | 'costPerMl'>>
+  ) => Promise<void>;
+  onUpdateMixFormulas?: (formulas: MlMixFormula[]) => Promise<void>;
   onOpenNewBottleModal: () => void;
   isAdmin?: boolean;
-  pendingReorderTarget?: { itemType: 'fragrance' | 'bottle'; itemId: string } | null;
+  pendingReorderTarget?: { itemType: 'fragrance' | 'bottle' | 'liquid'; itemId: string } | null;
   onClearReorderTarget?: () => void;
 }
 
 export const InventoryView: React.FC<InventoryViewProps> = ({
   fragrances,
   bottles,
+  liquidStock = DEFAULT_LIQUID_STOCK,
+  mixFormulas = DEFAULT_ML_MIX_FORMULAS,
   movements,
   settings,
   staffName,
   onRecordMovement,
+  onUpdateLiquidSettings,
+  onUpdateMixFormulas,
   onOpenNewBottleModal,
   isAdmin = false,
   pendingReorderTarget = null,
   onClearReorderTarget,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'fragrances' | 'bottles' | 'audit'>('fragrances');
+  const [activeSubTab, setActiveSubTab] = useState<'fragrances' | 'bottles' | 'liquid' | 'audit'>('fragrances');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Editable Base Liquid Settings & Mixing Formulas (Admin only)
+  const [liqName, setLiqName] = useState(liquidStock.name);
+  const [liqMinAlert, setLiqMinAlert] = useState(String(liquidStock.minStockAlertMl));
+  const [liqCostPerMl, setLiqCostPerMl] = useState(String(liquidStock.costPerMl ?? 1.5));
+  const [savingLiqSettings, setSavingLiqSettings] = useState(false);
+
+  const [editableFormulas, setEditableFormulas] = useState<MlMixFormula[]>(mixFormulas);
+  const [newFormulaMl, setNewFormulaMl] = useState('');
+  const [newFormulaOil, setNewFormulaOil] = useState('');
+  const [newFormulaLiquid, setNewFormulaLiquid] = useState('');
+  const [savingFormulas, setSavingFormulas] = useState(false);
+
+  useEffect(() => {
+    setLiqName(liquidStock.name);
+    setLiqMinAlert(String(liquidStock.minStockAlertMl));
+    setLiqCostPerMl(String(liquidStock.costPerMl ?? 1.5));
+  }, [liquidStock]);
+
+  useEffect(() => {
+    setEditableFormulas(mixFormulas);
+  }, [mixFormulas]);
 
   // Stock Adjustment Modal
   const [adjustItem, setAdjustItem] = useState<{
-    itemType: 'fragrance' | 'bottle';
-    item: Fragrance | Bottle;
+    itemType: 'fragrance' | 'bottle' | 'liquid';
+    item: Fragrance | Bottle | LiquidStockState;
   } | null>(null);
   const [adjType, setAdjType] = useState<InventoryMovementType>('Stock In');
   const [adjQty, setAdjQty] = useState<string>('500');
@@ -79,6 +114,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         setAdjQty(String(suggested));
         setAdjNotes('Reorder from Low Stock Alert');
       }
+    } else if (pendingReorderTarget.itemType === 'liquid') {
+      setActiveSubTab('liquid');
+      if (isAdmin) {
+        setAdjustItem({ itemType: 'liquid', item: liquidStock });
+        setAdjType('Stock In');
+        setAdjQty(String(Math.max(2000, Math.ceil((liquidStock.minStockAlertMl * 2) / 500) * 500)));
+        setAdjNotes('Base liquid solvent reorder');
+      }
     } else {
       setActiveSubTab('bottles');
       const targetBottle = bottles.find((b) => b.id === pendingReorderTarget.itemId);
@@ -92,7 +135,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     }
 
     onClearReorderTarget?.();
-  }, [pendingReorderTarget, fragrances, bottles, isAdmin, onClearReorderTarget]);
+  }, [pendingReorderTarget, fragrances, bottles, liquidStock, isAdmin, onClearReorderTarget]);
 
   const handleConfirmAdjustment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,7 +144,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     const qty = parseFloat(adjQty) || 0;
     if (qty <= 0) return;
 
-    // Determine sign: Stock In, Adjustment In, Return are positive; Adjustment Out, Damaged are negative
     let signedChange = qty;
     if (adjType === 'Adjustment Out' || adjType === 'Damaged') {
       signedChange = -qty;
@@ -119,6 +161,47 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setAdjustItem(null);
   };
 
+  const handleSaveLiquidSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateLiquidSettings) return;
+    setSavingLiqSettings(true);
+    try {
+      await onUpdateLiquidSettings({
+        name: liqName.trim() || liquidStock.name,
+        minStockAlertMl: Math.max(0, Number(liqMinAlert) || 0),
+        costPerMl: Math.max(0, Number(liqCostPerMl) || 0),
+      });
+    } finally {
+      setSavingLiqSettings(false);
+    }
+  };
+
+  const handleAddFormula = () => {
+    const ml = Math.round(Number(newFormulaMl) || 0);
+    const oilMl = Number(newFormulaOil) || 0;
+    const liquidMl = Number(newFormulaLiquid) || 0;
+    if (ml <= 0 || oilMl + liquidMl <= 0) return;
+
+    const next = [
+      ...editableFormulas.filter((f) => Number(f.ml) !== ml),
+      { ml, label: `${ml} ML`, oilMl, liquidMl },
+    ].sort((a, b) => a.ml - b.ml);
+    setEditableFormulas(next);
+    setNewFormulaMl('');
+    setNewFormulaOil('');
+    setNewFormulaLiquid('');
+  };
+
+  const handleSaveFormulas = async () => {
+    if (!onUpdateMixFormulas) return;
+    setSavingFormulas(true);
+    try {
+      await onUpdateMixFormulas(editableFormulas);
+    } finally {
+      setSavingFormulas(false);
+    }
+  };
+
   const filteredFragrances = fragrances.filter((f) =>
     f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     f.category.toLowerCase().includes(searchQuery.toLowerCase())
@@ -127,6 +210,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const filteredBottles = bottles.filter((b) =>
     b.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  const isLiquidLow = liquidStock.stockMl <= liquidStock.minStockAlertMl;
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 bg-[#13060a] text-[#fff0f3] custom-scroll min-h-0">
@@ -138,16 +223,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             Inventory &amp; Stock Operations
           </h2>
           <p className="text-xs text-[#ff8fa3] mt-0.5">
-            Independent tracking for Fragrance Concentrates (in ML) and Bottles (in Pieces).
+            Track Fragrance Concentrates, Base Liquid Solvent &amp; Bottle Mixing Formulas, and Flacons.
           </p>
         </div>
 
         {/* Sub-Tabs */}
-        <div className="flex items-center gap-1 bg-[#171720] border border-[#3a1220] p-1 rounded-xl text-xs">
+        <div className="flex flex-wrap items-center gap-1 bg-[#171720] border border-[#3a1220] p-1 rounded-xl text-xs">
           <button
             type="button"
             onClick={() => setActiveSubTab('fragrances')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors font-medium ${
+            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors font-medium cursor-pointer ${
               activeSubTab === 'fragrances'
                 ? 'bg-[#ff8fa3] text-[#13060a] font-semibold'
                 : 'text-[#ffb3c1] hover:text-[#fff0f3]'
@@ -159,8 +244,21 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
           <button
             type="button"
+            onClick={() => setActiveSubTab('liquid')}
+            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors font-medium cursor-pointer ${
+              activeSubTab === 'liquid'
+                ? 'bg-[#ff8fa3] text-[#13060a] font-semibold'
+                : 'text-[#ffb3c1] hover:text-[#fff0f3]'
+            }`}
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+            <span>Base Liquid &amp; Ratios</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveSubTab('bottles')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors font-medium ${
+            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors font-medium cursor-pointer ${
               activeSubTab === 'bottles'
                 ? 'bg-[#ff8fa3] text-[#13060a] font-semibold'
                 : 'text-[#ffb3c1] hover:text-[#fff0f3]'
@@ -173,7 +271,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveSubTab('audit')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors font-medium ${
+            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors font-medium cursor-pointer ${
               activeSubTab === 'audit'
                 ? 'bg-[#ff8fa3] text-[#13060a] font-semibold'
                 : 'text-[#ffb3c1] hover:text-[#fff0f3]'
@@ -261,6 +359,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                               setAdjustItem({ itemType: 'fragrance', item: f });
                               setAdjType('Stock In');
                               setAdjQty('500');
+                              setAdjNotes('Supplier batch receipt');
                             }}
                             className="px-3 py-1 rounded-lg bg-[#3a1220] hover:bg-[#4a1829] text-[#ffccd5] font-medium text-xs transition-colors inline-flex items-center gap-1 cursor-pointer"
                           >
@@ -278,7 +377,274 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         </div>
       )}
 
-      {/* SUB-TAB 2: Bottles Inventory (Pieces) */}
+      {/* SUB-TAB 2: Base Liquid Tank & Internal Mix Formulas */}
+      {activeSubTab === 'liquid' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Base Liquid Stock Tank */}
+          <div className="lg:col-span-5 bg-[#15151E] border border-[#3a1220] rounded-2xl p-5 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#ff8fa3]">
+                  Carrier / Blending Solvent Tank
+                </span>
+                <h3 className="font-serif text-xl font-bold text-[#fff0f3] mt-0.5">
+                  {liquidStock.name}
+                </h3>
+              </div>
+              <span
+                className={`px-2.5 py-1 rounded-full text-[10px] font-mono border ${
+                  isLiquidLow
+                    ? 'bg-rose-950/50 text-rose-300 border-rose-500/40'
+                    : 'bg-emerald-950/50 text-emerald-300 border-emerald-500/40'
+                }`}
+              >
+                {isLiquidLow ? 'Low Tank' : 'Healthy'}
+              </span>
+            </div>
+
+            <div className="bg-[#13060a] border border-[#4a1829] rounded-xl p-4 flex items-center justify-between">
+              <div>
+                <div className="text-[11px] font-mono text-[#ff8fa3]">Available Base Liquid</div>
+                <div className="text-3xl font-mono font-bold text-[#fff0f3] mt-1">
+                  {liquidStock.stockMl.toLocaleString()} <span className="text-sm text-[#ff8fa3]">ML</span>
+                </div>
+                <div className="text-[11px] font-mono text-[#ffb3c1]/70 mt-1">
+                  Alert threshold: {liquidStock.minStockAlertMl.toLocaleString()} ML
+                </div>
+              </div>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdjustItem({ itemType: 'liquid', item: liquidStock });
+                    setAdjType('Stock In');
+                    setAdjQty('5000');
+                    setAdjNotes('Perfumer base liquid canister refill');
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#a4133c] hover:bg-[#c9184a] text-[#fff0f3] font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  <span>Stock In / Adjust</span>
+                </button>
+              )}
+            </div>
+
+            {isAdmin && onUpdateLiquidSettings && (
+              <form onSubmit={handleSaveLiquidSettings} className="space-y-3 pt-2 border-t border-[#232330] text-xs">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-[#ff8fa3]">
+                  Admin Liquid Tank Settings
+                </div>
+                <div>
+                  <label className="text-[#ffb3c1] block mb-1">Display Name</label>
+                  <input
+                    type="text"
+                    value={liqName}
+                    onChange={(e) => setLiqName(e.target.value)}
+                    className="w-full bg-[#13060a] border border-[#4a1829] rounded-xl px-3 py-2 text-[#fff0f3] outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[#ffb3c1] block mb-1">Min Alert (ML)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={liqMinAlert}
+                      onChange={(e) => setLiqMinAlert(e.target.value)}
+                      className="w-full bg-[#13060a] border border-[#4a1829] rounded-xl px-3 py-2 font-mono text-[#fff0f3] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[#ffb3c1] block mb-1">Cost / ML ({settings.currencySymbol})</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={liqCostPerMl}
+                      onChange={(e) => setLiqCostPerMl(e.target.value)}
+                      className="w-full bg-[#13060a] border border-[#4a1829] rounded-xl px-3 py-2 font-mono text-[#fff0f3] outline-none"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingLiqSettings}
+                  className="px-4 py-2 rounded-xl bg-[#3a1220] hover:bg-[#4a1829] text-[#ffccd5] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{savingLiqSettings ? 'Saving...' : 'Save Tank Settings'}</span>
+                </button>
+              </form>
+            )}
+          </div>
+
+          {/* Oil + Liquid Mixing Formulas per Bottle Size */}
+          <div className="lg:col-span-7 bg-[#15151E] border border-[#3a1220] rounded-2xl p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="font-serif text-lg font-bold text-[#fff0f3]">
+                  Bottle Oil vs. Base Liquid Formulas
+                </h3>
+                <p className="text-xs text-[#ff8fa3] mt-0.5">
+                  Automatically splits every bottled sale &amp; web order between Fragrance Oil and Base Liquid.
+                </p>
+              </div>
+              {isAdmin && onUpdateMixFormulas && (
+                <button
+                  type="button"
+                  onClick={handleSaveFormulas}
+                  disabled={savingFormulas}
+                  className="px-4 py-2 rounded-xl bg-[#a4133c] hover:bg-[#c9184a] text-[#fff0f3] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{savingFormulas ? 'Saving...' : 'Save Formulas'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="p-3 rounded-xl bg-[#19080e] border border-emerald-500/30 flex items-center gap-2 text-[11px] text-emerald-200">
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                Internal only: oil &amp; liquid proportions are deducted silently from inventory and never printed on customer receipts or online tracking pages.
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#232330] text-[#ff8fa3] font-mono text-[11px]">
+                    <th className="pb-2">Bottle Size</th>
+                    <th className="pb-2">Fragrance Oil (ML)</th>
+                    <th className="pb-2">Base Liquid (ML)</th>
+                    <th className="pb-2 text-right">Blend Total</th>
+                    {isAdmin && <th className="pb-2 text-right">Remove</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1F1F2B]">
+                  {editableFormulas.map((formula) => {
+                    const totalMix = Math.round((formula.oilMl + formula.liquidMl) * 100) / 100;
+                    const oilPct = totalMix > 0 ? Math.round((formula.oilMl / totalMix) * 100) : 0;
+                    return (
+                      <tr key={formula.ml} className="hover:bg-[#1A1A26]">
+                        <td className="py-2.5 font-mono font-bold text-[#fff0f3]">
+                          {formula.label}
+                        </td>
+                        <td className="py-2.5">
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            disabled={!isAdmin}
+                            value={formula.oilMl}
+                            onChange={(e) => {
+                              const nextOil = Math.max(0, Number(e.target.value) || 0);
+                              setEditableFormulas((prev) =>
+                                prev.map((row) =>
+                                  row.ml === formula.ml ? { ...row, oilMl: nextOil } : row
+                                )
+                              );
+                            }}
+                            className="w-24 bg-[#13060a] border border-[#4a1829] focus:border-[#ff8fa3] rounded-lg px-2.5 py-1.5 font-mono text-[#ffccd5] outline-none disabled:opacity-60"
+                          />
+                        </td>
+                        <td className="py-2.5">
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            disabled={!isAdmin}
+                            value={formula.liquidMl}
+                            onChange={(e) => {
+                              const nextLiq = Math.max(0, Number(e.target.value) || 0);
+                              setEditableFormulas((prev) =>
+                                prev.map((row) =>
+                                  row.ml === formula.ml ? { ...row, liquidMl: nextLiq } : row
+                                )
+                              );
+                            }}
+                            className="w-24 bg-[#13060a] border border-[#4a1829] focus:border-[#ff8fa3] rounded-lg px-2.5 py-1.5 font-mono text-[#ffb3c1] outline-none disabled:opacity-60"
+                          />
+                        </td>
+                        <td className="py-2.5 text-right font-mono text-[#ffccd5]">
+                          {totalMix} ML <span className="text-[10px] text-[#ff8fa3]">({oilPct}% oil)</span>
+                        </td>
+                        {isAdmin && (
+                          <td className="py-2.5 text-right">
+                            {editableFormulas.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditableFormulas((prev) =>
+                                    prev.filter((row) => row.ml !== formula.ml)
+                                  )
+                                }
+                                className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/50 cursor-pointer"
+                                title="Remove bottle formula"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {isAdmin && (
+              <div className="pt-3 border-t border-[#232330] flex flex-wrap items-end gap-2 text-xs">
+                <div>
+                  <label className="text-[10px] font-mono text-[#ff8fa3] block mb-1">Bottle ML</label>
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="e.g. 75"
+                    value={newFormulaMl}
+                    onChange={(e) => setNewFormulaMl(e.target.value)}
+                    className="w-24 bg-[#13060a] border border-[#4a1829] rounded-lg px-2.5 py-1.5 font-mono text-[#fff0f3] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-mono text-[#ff8fa3] block mb-1">Oil ML</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    placeholder="e.g. 27"
+                    value={newFormulaOil}
+                    onChange={(e) => setNewFormulaOil(e.target.value)}
+                    className="w-24 bg-[#13060a] border border-[#4a1829] rounded-lg px-2.5 py-1.5 font-mono text-[#fff0f3] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-mono text-[#ff8fa3] block mb-1">Liquid ML</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    placeholder="e.g. 48"
+                    value={newFormulaLiquid}
+                    onChange={(e) => setNewFormulaLiquid(e.target.value)}
+                    className="w-24 bg-[#13060a] border border-[#4a1829] rounded-lg px-2.5 py-1.5 font-mono text-[#fff0f3] outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddFormula}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#2b1019] hover:bg-[#3a1220] border border-[#4a1829] text-[#ffccd5] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Size</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SUB-TAB 3: Bottles Inventory (Pieces) */}
       {activeSubTab === 'bottles' && (
         <div className="bg-[#15151E] border border-[#3a1220] rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -297,10 +663,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenNewBottleModal}
-                className="px-3 py-1.5 rounded-xl bg-[#ff8fa3] hover:bg-[#ffb3c1] text-[#13060a] font-semibold text-xs flex items-center gap-1.5 transition-colors"
+                className="px-3 py-1.5 rounded-xl bg-[#ff8fa3] hover:bg-[#ffb3c1] text-[#13060a] font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>+ Add New Bottle SKU</span>
+                <span>Add New Bottle SKU</span>
               </button>
             )}
           </div>
@@ -362,6 +728,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                               setAdjustItem({ itemType: 'bottle', item: b });
                               setAdjType('Stock In');
                               setAdjQty('25');
+                              setAdjNotes('Supplier batch receipt');
                             }}
                             className="px-3 py-1 rounded-lg bg-[#3a1220] hover:bg-[#4a1829] text-[#ffccd5] font-medium text-xs transition-colors inline-flex items-center gap-1 cursor-pointer"
                           >
@@ -379,7 +746,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         </div>
       )}
 
-      {/* SUB-TAB 3: Inventory Movement Audit Log */}
+      {/* SUB-TAB 4: Inventory Movement Audit Log */}
       {activeSubTab === 'audit' && (
         <div className="bg-[#15151E] border border-[#3a1220] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
@@ -387,7 +754,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               Inventory Transaction Audit Log ({movements.length})
             </h3>
             <span className="text-xs text-[#ff8fa3] font-mono">
-              Immutable journal of all Sales, Stock Ins, Adjustments &amp; Damaged items
+              Immutable journal of all Sales, Base Liquid, Stock Ins, Adjustments &amp; Damaged items
             </span>
           </div>
 
@@ -496,7 +863,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   <option value="Stock In">Stock In (Purchase Receipt / Inward)</option>
                   <option value="Adjustment In">Adjustment In (+ Surplus Count)</option>
                   <option value="Adjustment Out">Adjustment Out (- Discrepancy)</option>
-                  <option value="Damaged">Damaged / Broken Flacon (- Loss)</option>
+                  <option value="Damaged">Damaged / Spilled (- Loss)</option>
                   <option value="Return">Customer Return (+ Restock)</option>
                   <option value="Correction">Audit Correction</option>
                 </select>
@@ -504,11 +871,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
               <div>
                 <label className="text-[#C8C4B9] font-medium block mb-1">
-                  Quantity ({adjustItem.itemType === 'fragrance' ? 'ML' : 'Pieces'}) *
+                  Quantity ({adjustItem.itemType === 'bottle' ? 'Pieces' : 'ML'}) *
                 </label>
                 <input
                   type="number"
-                  step="1"
+                  step="any"
                   required
                   min="1"
                   value={adjQty}

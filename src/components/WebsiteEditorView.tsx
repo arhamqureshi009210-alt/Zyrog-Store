@@ -353,14 +353,24 @@ export const WebsiteEditorView: React.FC<WebsiteEditorViewProps> = ({
               />
             </label>
 
-            <label className="block space-y-1 text-xs">
-              <span className="text-slate-400">Brand Wordmark</span>
-              <input
-                value={config.brandName}
-                onChange={(e) => setConfig({ ...config, brandName: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-[#090A11] border border-slate-700 text-white"
-              />
-            </label>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <label className="block space-y-1">
+                <span className="text-slate-400">Brand Wordmark</span>
+                <input
+                  value={config.brandName}
+                  onChange={(e) => setConfig({ ...config, brandName: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-[#090A11] border border-slate-700 text-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-slate-400">Hero Eyebrow</span>
+                <input
+                  value={config.heroEyebrow}
+                  onChange={(e) => setConfig({ ...config, heroEyebrow: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-[#090A11] border border-slate-700 text-white"
+                />
+              </label>
+            </div>
 
             <label className="block space-y-1 text-xs">
               <span className="text-slate-400">Hero Headline</span>
@@ -370,6 +380,25 @@ export const WebsiteEditorView: React.FC<WebsiteEditorViewProps> = ({
                 className="w-full px-3 py-2 rounded-lg bg-[#090A11] border border-slate-700 text-white"
               />
             </label>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <label className="block space-y-1">
+                <span className="text-slate-400">Primary CTA Button</span>
+                <input
+                  value={config.heroCtaText}
+                  onChange={(e) => setConfig({ ...config, heroCtaText: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-[#090A11] border border-slate-700 text-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-slate-400">Secondary CTA Button</span>
+                <input
+                  value={config.heroSecondaryCtaText}
+                  onChange={(e) => setConfig({ ...config, heroSecondaryCtaText: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-[#090A11] border border-slate-700 text-white"
+                />
+              </label>
+            </div>
 
             <label className="block space-y-1 text-xs">
               <span className="text-slate-400">Hero Subheadline</span>
@@ -527,6 +556,27 @@ export const WebsiteEditorView: React.FC<WebsiteEditorViewProps> = ({
                   value={config.contactEmail}
                   onChange={(e) => setConfig({ ...config, contactEmail: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg bg-[#090A11] border border-slate-700 text-white"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <label className="block space-y-1">
+                <span className="text-slate-400">Boutique Hours</span>
+                <input
+                  value={config.contactHours}
+                  onChange={(e) => setConfig({ ...config, contactHours: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-[#090A11] border border-slate-700 text-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-slate-400">Gift Wrap Fee (PKR)</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={config.giftWrapFeePkr}
+                  onChange={(e) => setConfig({ ...config, giftWrapFeePkr: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-lg bg-[#090A11] border border-slate-700 text-white font-mono"
                 />
               </label>
             </div>

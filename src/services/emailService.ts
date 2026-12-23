@@ -96,7 +96,7 @@ export const emailService = {
         to_email: targetEmail,
         email: targetEmail,
         to_name: params.recipientName || invoice.customerName || 'Valued Customer',
-        reply_to: senderGmail || settings.email || 'info@zyrogfragrance.com',
+        reply_to: senderGmail || settings.email || 'zyrog.fragrance@gmail.com',
         from_name: settings.businessName || 'ZYROG FRAGRANCE',
         subject,
         thank_you_message: `Thank you for shopping at ${settings.businessName || 'ZYROG FRAGRANCE'}!`,

@@ -4,6 +4,23 @@ function generateId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
 }
 
+function stripUndefined(val: any): any {
+  if (val === undefined) return undefined;
+  if (val === null || typeof val !== 'object') return val;
+  if (val instanceof Date) return val;
+  if (Array.isArray(val)) {
+    return val.map((item) => stripUndefined(item)).filter((item) => item !== undefined);
+  }
+  const clean: Record<string, any> = {};
+  for (const [k, v] of Object.entries(val)) {
+    const cleaned = stripUndefined(v);
+    if (cleaned !== undefined) {
+      clean[k] = cleaned;
+    }
+  }
+  return clean;
+}
+
 function assertFirestoreConnected() {
   if (!isFirestoreConfigured || !db) {
     throw new Error(
@@ -225,12 +242,12 @@ export function createFirestoreRepository<T extends { id?: string }>(
 
       const now = new Date().toISOString();
       const id = args.data.id || generateId(idPrefix);
-      const newItem: any = {
+      const newItem: any = stripUndefined({
         id,
         ...args.data,
         createdAt: args.data.createdAt || now,
         updatedAt: now,
-      };
+      });
 
       // Handle nested create (e.g. sale.items)
       if (collectionName === 'sales' && args.data.items?.create) {
@@ -241,12 +258,12 @@ export function createFirestoreRepository<T extends { id?: string }>(
         const batch = db!.batch();
         for (const si of rawItems) {
           const itemId = si.id || generateId('item');
-          const saleItemDoc = {
+          const saleItemDoc = stripUndefined({
             id: itemId,
             saleId: id,
             ...si,
             createdAt: now,
-          };
+          });
           const itemRef = db!.collection('saleItems').doc(itemId);
           batch.set(itemRef, saleItemDoc);
         }
@@ -284,11 +301,11 @@ export function createFirestoreRepository<T extends { id?: string }>(
           }
         }
       }
-      const updated = {
+      const updated = stripUndefined({
         ...existing,
         ...appliedData,
         updatedAt: now,
-      };
+      });
 
       await db!.collection(collectionName).doc(existing.id!).set(updated, { merge: true });
       return (await enrichFirestoreDoc(updated, collectionName, args.include, args.select)) as T;
@@ -353,12 +370,14 @@ export const firestoreSettingsRepository = {
 
     const key = args.where.key;
     const existing = await this.findUnique(args);
-    const value = existing ? (args.update.value || existing.value) : args.create.value;
-    const record = {
+    const value = existing
+      ? (args.update.value !== undefined ? args.update.value : existing.value)
+      : args.create.value;
+    const record = stripUndefined({
       key,
       value,
       updatedAt: new Date().toISOString(),
-    };
+    });
     await db!.collection('settings').doc(key).set(record, { merge: true });
     return record;
   },

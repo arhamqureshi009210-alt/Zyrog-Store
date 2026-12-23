@@ -193,7 +193,7 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-10">
-      <header className="rounded-3xl bg-[#F5FAF9] border border-[#062B2F]/12 p-6 sm:p-8 space-y-6">
+      <header className="rounded-3xl bg-[#F8FCFB] border border-[#062B2F]/12 p-6 sm:p-8 space-y-6 shadow-[0_8px_24px_rgba(6,43,47,0.04)]">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2 max-w-2xl">
             <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#0E5960] font-semibold">
@@ -335,7 +335,7 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-3xl py-16 px-6 text-center space-y-4 bg-[#F5FAF9] border border-dashed border-[#062B2F]/25">
+        <div className="rounded-3xl py-16 px-6 text-center space-y-4 bg-[#F8FCFB] border border-dashed border-[#062B2F]/25">
           <p className="font-serif text-3xl font-semibold text-[#101819]">
             No perfumes match your current filters.
           </p>
@@ -356,13 +356,7 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
           {filtered.map((product, idx) => (
             <div
               key={product.id}
-              className={
-                idx % 2 === 1
-                  ? 'md:translate-y-6 lg:translate-y-0 ' + (idx % 3 === 1 ? 'lg:translate-y-10' : '')
-                  : idx % 3 === 1
-                  ? 'lg:translate-y-10'
-                  : ''
-              }
+              className={idx % 3 === 1 ? 'lg:translate-y-8' : ''}
             >
               <SculpturalProductCard
                 product={product}

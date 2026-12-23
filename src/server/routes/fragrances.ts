@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../db/prisma';
 import { authenticateUser, requireAdmin, requireStaffOrAdmin, recordAuditLog } from '../middleware/auth';
+import { realtimeHub } from '../realtimeHub';
 
 export const fragrancesRouter = Router();
 
@@ -224,7 +225,7 @@ fragrancesRouter.patch('/:id/status', authenticateUser, requireAdmin, async (req
   }
 });
 
-// DELETE /api/fragrances/:id - ADMIN ONLY: Remove fragrance
+// DELETE /api/fragrances/:id - ADMIN ONLY: Remove fragrance permanently
 fragrancesRouter.delete('/:id', authenticateUser, requireAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
@@ -234,6 +235,43 @@ fragrancesRouter.delete('/:id', authenticateUser, requireAdmin, async (req: Requ
     }
 
     await prisma.fragrance.delete({ where: { id } });
+
+    // Record deletion tombstone so seeded official fragrances stay deleted
+    try {
+      const tombRec = await prisma.setting.findUnique({ where: { key: 'deleted_seed_fragrance_ids' } });
+      let tombIds: string[] = [];
+      if (tombRec?.value) {
+        try {
+          const parsed = JSON.parse(tombRec.value);
+          if (Array.isArray(parsed)) tombIds = parsed.map(String);
+        } catch {}
+      }
+      if (!tombIds.includes(id)) {
+        tombIds.push(id);
+        await prisma.setting.upsert({
+          where: { key: 'deleted_seed_fragrance_ids' },
+          update: { value: JSON.stringify(tombIds) },
+          create: { key: 'deleted_seed_fragrance_ids', value: JSON.stringify(tombIds) },
+        });
+      }
+
+      // Also mark storefront seeded so removed items aren't recreated on restart
+      await prisma.setting.upsert({
+        where: { key: 'official_storefront_seeded' },
+        update: { value: 'true' },
+        create: { key: 'official_storefront_seeded', value: 'true' },
+      });
+
+      // Remove linked storefront product cards referencing this deleted fragrance
+      const storefrontProducts = (await prisma.storefrontProduct.findMany()) || [];
+      for (const sp of storefrontProducts) {
+        if (sp?.fragranceId === id && sp?.id) {
+          await prisma.storefrontProduct.delete({ where: { id: sp.id } });
+        }
+      }
+    } catch (syncErr) {
+      console.warn('[Fragrance Delete Tombstone Warning]:', syncErr);
+    }
 
     await recordAuditLog({
       userId: req.user?.id,
@@ -245,6 +283,9 @@ fragrancesRouter.delete('/:id', authenticateUser, requireAdmin, async (req: Requ
       notes: `Fragrance '${existing.name}' deleted by Admin.`,
       ipAddress: req.ip,
     });
+
+    realtimeHub.broadcastPublic('catalog:updated', { reason: 'fragrance_deleted', id });
+    realtimeHub.broadcastStaff('inventory:updated', { reason: 'fragrance_deleted', id });
 
     res.json({ success: true, message: 'Fragrance deleted successfully' });
   } catch (error: any) {

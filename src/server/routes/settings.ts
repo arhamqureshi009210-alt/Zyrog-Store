@@ -1,13 +1,17 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../db/prisma';
 import { DEFAULT_BUSINESS_SETTINGS, DEFAULT_ML_SIZES } from '../../data/initialData';
+import { DEFAULT_WEBSITE_CONFIG } from '../../data/officialCatalog';
 import { authenticateUser, requireAdmin, recordAuditLog } from '../middleware/auth';
+import { realtimeHub } from '../realtimeHub';
 
 export const settingsRouter = Router();
 
 // GET /api/settings - Public or authenticated
 settingsRouter.get('/', async (_req: Request, res: Response) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
     const [settingsRecord, mlSizes] = await Promise.all([
       prisma.setting.findUnique({ where: { key: 'business_settings' } }),
       prisma.mlSize.findMany({ orderBy: { sortOrder: 'asc' } }),
@@ -58,6 +62,29 @@ settingsRouter.patch('/', authenticateUser, requireAdmin, async (req: Request, r
       update: { value: JSON.stringify(merged) },
       create: { key: 'business_settings', value: JSON.stringify(merged) },
     });
+
+    // Sync contact fields back to website_config and broadcast live update
+    if (updateData?.phone !== undefined || updateData?.email !== undefined || updateData?.address !== undefined) {
+      try {
+        const webRec = await prisma.setting.findUnique({ where: { key: 'website_config' } });
+        const webCurrent = webRec?.value
+          ? { ...DEFAULT_WEBSITE_CONFIG, ...JSON.parse(webRec.value) }
+          : { ...DEFAULT_WEBSITE_CONFIG };
+        const webUpdated = {
+          ...webCurrent,
+          ...(updateData.phone !== undefined ? { contactPhone: merged.phone } : {}),
+          ...(updateData.email !== undefined ? { contactEmail: merged.email } : {}),
+          ...(updateData.address !== undefined ? { contactAddress: merged.address } : {}),
+          updatedAt: new Date().toISOString(),
+        };
+        await prisma.setting.upsert({
+          where: { key: 'website_config' },
+          update: { value: JSON.stringify(webUpdated) },
+          create: { key: 'website_config', value: JSON.stringify(webUpdated) },
+        });
+        realtimeHub.broadcastPublic('website:updated', { config: webUpdated });
+      } catch {}
+    }
 
     await recordAuditLog({
       userId: req.user?.id,

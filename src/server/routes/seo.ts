@@ -9,6 +9,14 @@ function getBaseUrl(req: Request): string {
   if (configured) {
     return configured.replace(/\/+$/, '');
   }
+  const forwardedHeader = req.headers['forwarded'];
+  if (typeof forwardedHeader === 'string' && forwardedHeader.includes('host=')) {
+    const protoMatch = forwardedHeader.match(/proto=([a-z]+)/i);
+    const hostMatch = forwardedHeader.match(/host=([^;,\s]+)/i);
+    if (hostMatch?.[1]) {
+      return `${protoMatch?.[1] || 'https'}://${hostMatch[1]}`.replace(/\/+$/, '');
+    }
+  }
   const protoHeader = req.headers['x-forwarded-proto'];
   const proto = typeof protoHeader === 'string' ? protoHeader.split(',')[0].trim() : req.protocol || 'https';
   const hostHeader = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000';
@@ -27,10 +35,14 @@ function escapeXml(raw: string): string {
 
 // Google Search Console HTML Verification File
 seoRouter.get('/google8ef14d7c051bc8cb.html', (_req: Request, res: Response) => {
-  res.status(200).type('text/html; charset=utf-8').send('google-site-verification: google8ef14d7c051bc8cb.html');
+  res
+    .status(200)
+    .type('text/html; charset=utf-8')
+    .setHeader('Cache-Control', 'public, max-age=3600')
+    .send('google-site-verification: google8ef14d7c051bc8cb.html');
 });
 
-// robots.txt for search crawlers
+// robots.txt for Google & search crawlers
 seoRouter.get('/robots.txt', (req: Request, res: Response) => {
   const baseUrl = getBaseUrl(req);
   const body = [
@@ -74,6 +86,7 @@ seoRouter.get(['/sitemap.xml', '/sitemaps.xml'], async (req: Request, res: Respo
       { path: '/collection/signature', changefreq: 'weekly', priority: '0.8' },
       { path: '/collection/men', changefreq: 'weekly', priority: '0.8' },
       { path: '/collection/women', changefreq: 'weekly', priority: '0.8' },
+      { path: '/collection/unisex', changefreq: 'weekly', priority: '0.8' },
       { path: '/scent-finder', changefreq: 'weekly', priority: '0.7' },
       { path: '/track', changefreq: 'weekly', priority: '0.6' },
       { path: '/about', changefreq: 'monthly', priority: '0.6' },
@@ -100,19 +113,30 @@ seoRouter.get(['/sitemap.xml', '/sitemaps.xml'], async (req: Request, res: Respo
 
     for (const prod of activeProducts) {
       const lastmod = String(prod.updatedAt || prod.createdAt || today).split('T')[0];
+      const rawImg = String(prod.imageUrl || '').trim();
+      const imageUrl = rawImg.startsWith('https://') || rawImg.startsWith('http://')
+        ? rawImg
+        : rawImg.startsWith('/')
+        ? `${baseUrl}${rawImg}`
+        : `${baseUrl}/og-preview.jpg`;
+
       urlTags.push(
         `  <url>\n` +
         `    <loc>${escapeXml(`${baseUrl}/product/${encodeURIComponent(String(prod.slug))}`)}</loc>\n` +
         `    <lastmod>${escapeXml(lastmod)}</lastmod>\n` +
         `    <changefreq>weekly</changefreq>\n` +
         `    <priority>0.85</priority>\n` +
+        `    <image:image>\n` +
+        `      <image:loc>${escapeXml(imageUrl)}</image:loc>\n` +
+        `      <image:title>${escapeXml(`${prod.name} — ZYROG Extrait de Parfum`)}</image:title>\n` +
+        `    </image:image>\n` +
         `  </url>`
       );
     }
 
     const xml =
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n` +
       `${urlTags.join('\n')}\n` +
       `</urlset>\n`;
 

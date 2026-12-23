@@ -115,6 +115,8 @@ async function gatherSanitizedSnapshot(): Promise<Record<string, any>> {
     mlSizes,
     businessSetting,
     websiteConfigSetting,
+    liquidStockSetting,
+    mixFormulasSetting,
   ] = await Promise.all([
     prisma.user.findMany().catch(() => []),
     prisma.fragrance.findMany().catch(() => []),
@@ -136,12 +138,16 @@ async function gatherSanitizedSnapshot(): Promise<Record<string, any>> {
     prisma.mlSize.findMany().catch(() => []),
     prisma.setting.findUnique({ where: { key: 'business_settings' } }).catch(() => null),
     prisma.setting.findUnique({ where: { key: 'website_config' } }).catch(() => null),
+    prisma.setting.findUnique({ where: { key: 'liquid_stock' } }).catch(() => null),
+    prisma.setting.findUnique({ where: { key: 'ml_mix_formulas' } }).catch(() => null),
   ]);
 
   return {
     settings: {
       ...(businessSetting ? { business_settings: businessSetting } : {}),
       ...(websiteConfigSetting ? { website_config: websiteConfigSetting } : {}),
+      ...(liquidStockSetting ? { liquid_stock: liquidStockSetting } : {}),
+      ...(mixFormulasSetting ? { ml_mix_formulas: mixFormulasSetting } : {}),
     },
     mlSizes,
     fragrances,
@@ -162,6 +168,31 @@ async function gatherSanitizedSnapshot(): Promise<Record<string, any>> {
     reviews,
     restockAlerts,
   };
+}
+
+function compactLargeImagesForBackupDoc(value: any): { compacted: any; omittedCount: number } {
+  let omittedCount = 0;
+  const walk = (node: any): any => {
+    if (typeof node === 'string') {
+      if (node.startsWith('data:image/') && node.length > 40_000) {
+        omittedCount++;
+        return '[omitted-large-inline-image-to-preserve-db-limit]';
+      }
+      return node;
+    }
+    if (Array.isArray(node)) {
+      return node.map(walk);
+    }
+    if (node && typeof node === 'object') {
+      const out: Record<string, any> = {};
+      for (const [k, v] of Object.entries(node)) {
+        out[k] = walk(v);
+      }
+      return out;
+    }
+    return node;
+  };
+  return { compacted: walk(value), omittedCount };
 }
 
 // 1. GET /api/backup - List sanitized backups stored in cloud database (ADMIN ONLY)
@@ -205,10 +236,21 @@ backupRouter.post('/', authenticateUser, requireAdmin, async (req: Request, res:
     const backupId = `bkp-${cleanDateStr}-${randomSuffix}`;
     const filename = `zyrog-backup-${cleanDateStr}.json`;
 
-    const serializedData = JSON.stringify(snapshot);
+    const serializedRaw = JSON.stringify(snapshot);
+    let storedSnapshot = snapshot;
+    let finalNotes = notes;
+    if (Buffer.byteLength(serializedRaw, 'utf8') > 750_000) {
+      const { compacted, omittedCount } = compactLargeImagesForBackupDoc(snapshot);
+      storedSnapshot = compacted;
+      if (omittedCount > 0) {
+        finalNotes = `${notes} (${omittedCount} oversized inline image asset(s) compacted to keep cloud snapshot within database limits)`;
+      }
+    }
+
+    const serializedData = JSON.stringify(storedSnapshot);
     const checksum = crypto.createHash('sha256').update(serializedData).digest('hex');
-    const counts = calculateCounts(snapshot);
-    const financials = calculateFinancials(snapshot);
+    const counts = calculateCounts(storedSnapshot);
+    const financials = calculateFinancials(storedSnapshot);
 
     const metadata: BackupMetadata = {
       id: backupId,
@@ -221,10 +263,10 @@ backupRouter.post('/', authenticateUser, requireAdmin, async (req: Request, res:
       recordCounts: counts,
       financialSummary: financials,
       createdBy: `${req.user?.fullName || req.user?.username || 'Admin'} (${req.user?.role || 'ADMIN'})`,
-      notes,
+      notes: finalNotes,
     };
 
-    const pkg: BackupPackage = { metadata, data: snapshot };
+    const pkg: BackupPackage = { metadata, data: storedSnapshot };
 
     await prisma.backup.create({
       data: {

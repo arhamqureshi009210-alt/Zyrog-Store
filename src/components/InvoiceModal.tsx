@@ -133,6 +133,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     downloadReceiptHtml(invoice.invoiceNumber, 'printable-receipt');
   };
 
+  const creditDueAmount = Number(invoice.creditAmount ?? 0);
+  const paidAmountDisplay =
+    creditDueAmount > 0 ? Number(invoice.paidAmount ?? invoice.tenderAmount ?? 0) : invoice.tenderAmount;
+
   const handleCopyText = () => {
     let lines: string[];
     if (receiptMode === 'short') {
@@ -147,7 +151,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         ),
         '--------------------------------',
         `TOTAL DUE: ${formatMoney(invoice.grandTotal, settings.currencySymbol)}`,
-        `PAID:      ${formatMoney(invoice.tenderAmount, settings.currencySymbol)} (${invoice.paymentMethod.toUpperCase()})`,
+        `PAID:      ${formatMoney(paidAmountDisplay, settings.currencySymbol)} (${invoice.paymentMethod.toUpperCase()})`,
+        ...(creditDueAmount > 0
+          ? [`BALANCE DUE (CREDIT): ${formatMoney(creditDueAmount, settings.currencySymbol)}`]
+          : []),
         ...(invoice.changeDue > 0 ? [`CHANGE:    ${formatMoney(invoice.changeDue, settings.currencySymbol)}`] : []),
         '--------------------------------',
         '   Thank You For Shopping!      ',
@@ -170,7 +177,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         ),
         '----------------------------------------',
         `TOTAL DUE: ${formatMoney(invoice.grandTotal, settings.currencySymbol)}`,
-        `PAID VIA:  ${invoice.paymentMethod.toUpperCase()}`,
+        `PAID VIA:  ${invoice.paymentMethod.toUpperCase()} (${formatMoney(paidAmountDisplay, settings.currencySymbol)})`,
+        ...(creditDueAmount > 0
+          ? [`CREDIT DUE: ${formatMoney(creditDueAmount, settings.currencySymbol)}`]
+          : []),
         '========================================',
         '    Thank You For Shopping At ZYROG     ',
         '========================================',
@@ -550,13 +560,19 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       </span>
                     </div>
 
-                    {/* Paid & Change on 1 line */}
+                    {/* Paid & Change / Credit Balance */}
                     <div className="flex justify-between text-[11px] font-bold pt-0.5">
-                      <span>Paid ({invoice.paymentMethod.replace('_', ' ')}): {formatMoney(invoice.tenderAmount, settings.currencySymbol)}</span>
+                      <span>Paid ({invoice.paymentMethod.replace('_', ' ')}): {formatMoney(paidAmountDisplay, settings.currencySymbol)}</span>
                       {invoice.changeDue > 0 && (
                         <span>Change: {formatMoney(invoice.changeDue, settings.currencySymbol)}</span>
                       )}
                     </div>
+                    {creditDueAmount > 0 && (
+                      <div className="border border-black px-1.5 py-1 mt-1 flex justify-between text-[11.5px] font-black uppercase">
+                        <span>CREDIT DUE (UDHAR):</span>
+                        <span>{formatMoney(creditDueAmount, settings.currencySymbol)}</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* 5. SHORT FOOTER + COMPACT VERIFICATION QR */}
@@ -725,8 +741,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
                     <div className="flex justify-between text-[11.5px] pt-0.5">
                       <span className="uppercase">PAID ({invoice.paymentMethod.replace('_', ' ')}):</span>
-                      <span>{formatMoney(invoice.tenderAmount, settings.currencySymbol)}</span>
+                      <span>{formatMoney(paidAmountDisplay, settings.currencySymbol)}</span>
                     </div>
+
+                    {creditDueAmount > 0 && (
+                      <div className="border border-black px-2 py-1 mt-1 flex justify-between text-[12px] font-black uppercase">
+                        <span>CREDIT DUE (UDHAR):</span>
+                        <span>{formatMoney(creditDueAmount, settings.currencySymbol)}</span>
+                      </div>
+                    )}
 
                     {invoice.changeDue > 0 && (
                       <div className="flex justify-between text-[11.5px]">

@@ -1,8 +1,12 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../db/prisma';
-import { authenticateUser, requireStaffOrAdmin } from '../middleware/auth';
+import { authenticateUser, requireStaffOrAdmin, recordAuditLog } from '../middleware/auth';
 
 export const customersRouter = Router();
+
+function roundMoney(val: number): number {
+  return Math.round((val + Number.EPSILON) * 100) / 100;
+}
 
 // All customer directory endpoints strictly require Staff or Admin auth
 customersRouter.use(authenticateUser, requireStaffOrAdmin);
@@ -22,6 +26,7 @@ customersRouter.get('/', async (_req: Request, res: Response) => {
       totalSpent: typeof c.totalSpent === 'object' && c.totalSpent !== null
         ? Number((c.totalSpent as any).increment || 0)
         : Number(c.totalSpent || 0),
+      creditBalance: Number((c as any).creditBalance || 0),
     }));
 
     res.json({ success: true, data: formatted });
@@ -50,6 +55,7 @@ customersRouter.post('/', async (req: Request, res: Response) => {
         notes: notes?.trim() || null,
         totalOrdersCount: 0,
         totalSpent: 0,
+        creditBalance: 0,
       },
     });
 
@@ -58,6 +64,7 @@ customersRouter.post('/', async (req: Request, res: Response) => {
       data: {
         ...created,
         totalSpent: Number(created.totalSpent),
+        creditBalance: Number((created as any).creditBalance || 0),
       },
     });
   } catch (error: any) {
@@ -94,11 +101,71 @@ customersRouter.patch('/:id', async (req: Request, res: Response) => {
       data: {
         ...updated,
         totalSpent: Number(updated.totalSpent),
+        creditBalance: Number((updated as any).creditBalance || 0),
       },
     });
   } catch (error: any) {
     console.error('Error updating customer:', error);
     res.status(500).json({ success: false, message: 'Failed to update customer' });
+  }
+});
+
+// POST /api/customers/:id/pay-credit - Receive payment towards customer Credit (Udhar) balance
+customersRouter.post('/:id/pay-credit', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const rawAmount = roundMoney(Number(req.body?.amount));
+    const notes = String(req.body?.notes || '').trim().slice(0, 200);
+
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid positive payment amount.' });
+    }
+
+    const existing = await prisma.customer.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Customer not found' });
+    }
+
+    const currentCredit = roundMoney(Number((existing as any).creditBalance || 0));
+    if (currentCredit <= 0) {
+      return res.status(400).json({ success: false, message: 'This customer has no outstanding credit balance.' });
+    }
+    if (rawAmount > currentCredit + 0.01) {
+      return res.status(400).json({
+        success: false,
+        message: `Payment Rs. ${rawAmount.toLocaleString()} exceeds current credit due (Rs. ${currentCredit.toLocaleString()}).`,
+      });
+    }
+
+    const remainingCredit = roundMoney(Math.max(0, currentCredit - rawAmount));
+    const updated = await prisma.customer.update({
+      where: { id },
+      data: { creditBalance: remainingCredit },
+    });
+
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.email || 'staff',
+      action: 'CUSTOMER_CREDIT_PAYMENT',
+      entity: 'CUSTOMER',
+      entityId: id,
+      previousValue: { creditBalance: currentCredit },
+      newValue: { paidAmount: rawAmount, creditBalance: remainingCredit },
+      notes: notes || `Received Rs. ${rawAmount} credit (Udhar) payment from ${existing.name}.`,
+      ipAddress: req.ip,
+    });
+
+    res.json({
+      success: true,
+      data: {
+        ...updated,
+        totalSpent: Number(updated.totalSpent),
+        creditBalance: remainingCredit,
+      },
+    });
+  } catch (error: any) {
+    console.error('Error recording customer credit payment:', error);
+    res.status(500).json({ success: false, message: 'Failed to record credit payment' });
   }
 });
 
@@ -123,6 +190,7 @@ customersRouter.get('/:id/history', async (req: Request, res: Response) => {
         customer: {
           ...customer,
           totalSpent: Number(customer.totalSpent),
+          creditBalance: Number((customer as any).creditBalance || 0),
         },
         sales,
       },

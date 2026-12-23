@@ -35,7 +35,7 @@ export const DEFAULT_WEBSITE_CONFIG: WebsiteConfig = {
   contactSubheading:
     'Reach our boutique team for fragrance guidance, bulk gifting, or order assistance.',
   contactPhone: '+92 300 1234567',
-  contactEmail: 'info@zyrogfragrance.com',
+  contactEmail: 'zyrog.fragrance@gmail.com',
   contactAddress: 'Shop # 14, Commercial Center, Main Boulevard, Lahore',
   contactHours: 'Monday – Sunday · 11:00 AM – 10:00 PM PKT',
   instagramHandle: '@zyrogfragrance',

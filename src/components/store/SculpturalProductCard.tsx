@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Eye, Heart, Scale, Sparkles } from 'lucide-react';
+import { Eye, Heart, Scale } from 'lucide-react';
 import { StorefrontProduct } from '../../types/storefront';
 import { getEnrichedMeta } from '../../utils/fragranceCopy';
 import { ProductVisual } from './ProductVisual';
@@ -61,8 +61,8 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
     const px = (e.clientX - rect.left) / rect.width - 0.5;
     const py = (e.clientY - rect.top) / rect.height - 0.5;
     setTilt({
-      rx: -py * 9,
-      ry: px * 11,
+      rx: -py * 8,
+      ry: px * 10,
       hovering: true,
     });
   };
@@ -71,20 +71,28 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
 
   return (
     <article
-      className={`group flex flex-col h-full rounded-3xl p-4 bg-[#F5FAF9] border border-[#062B2F]/12 hover:border-[#6C5CE7]/45 transition-colors duration-300 ${className}`}
+      className={`group flex flex-col h-full rounded-3xl p-4 sm:p-5 bg-[#F8FCFB] border border-[#062B2F]/12 hover:border-[#062B2F]/30 shadow-[0_8px_24px_rgba(6,43,47,0.05)] hover:shadow-[0_18px_42px_rgba(6,43,47,0.1)] transition-all duration-300 ${className}`}
     >
-      {/* Interactive Tilting Photo Container with Emerging Iris Mist */}
+      {/* Interactive Tilting Photo Stage with Emerging Iris Mist */}
       <div
         onPointerMove={handlePointerMove}
         onPointerLeave={resetTilt}
         style={{ perspective: 900 }}
         className="relative w-full aspect-[4/5] rounded-2xl overflow-hidden bg-[#DCE8E5]"
       >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-45"
+          style={{
+            background: `radial-gradient(circle at 50% 62%, ${product.liquidColorHex || '#F2A63B'}2e 0%, transparent 65%)`,
+          }}
+        />
+
         <motion.div
           animate={{
             rotateX: tilt.rx,
             rotateY: tilt.ry,
-            scale: tilt.hovering ? 1.02 : 1,
+            scale: tilt.hovering ? 1.025 : 1,
           }}
           transition={{ type: 'spring', stiffness: 220, damping: 20, mass: 0.6 }}
           className="w-full h-full will-change-transform"
@@ -103,11 +111,14 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
           </button>
         </motion.div>
 
-        {/* Iris Mist Sheen on Hover */}
+        {/* Emerging Iris Mist Sheen on Hover */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 zyrog-card-mist opacity-0 group-hover:opacity-100 transition-opacity duration-500"
         />
+
+        {/* Subtle Scrim & Quick-View Trigger */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#062B2F]/45 via-[#062B2F]/12 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
         {/* Wishlist & Compare Corner Actions */}
         <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
@@ -117,10 +128,10 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
               onClick={() => onToggleCompare(product.id)}
               aria-label={isCompared ? `Remove ${product.name} from compare` : `Compare ${product.name}`}
               title={isCompared ? 'Remove from compare' : 'Compare perfume'}
-              className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
+              className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center border backdrop-blur-sm transition-colors cursor-pointer ${
                 isCompared
                   ? 'bg-[#6C5CE7] text-white border-[#6C5CE7]'
-                  : 'bg-[#E8F1EF]/92 text-[#062B2F] border-[#062B2F]/15 hover:bg-white'
+                  : 'bg-[#E8F1EF]/90 text-[#062B2F] border-[#062B2F]/15 hover:bg-white'
               }`}
             >
               <Scale className="w-4 h-4" />
@@ -131,10 +142,10 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
               type="button"
               onClick={() => onToggleWishlist(product.id)}
               aria-label={isWishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
-              className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
+              className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center border backdrop-blur-sm transition-colors cursor-pointer ${
                 isWishlisted
                   ? 'bg-[#062B2F] text-[#F2A63B] border-[#062B2F]'
-                  : 'bg-[#E8F1EF]/92 text-[#062B2F] border-[#062B2F]/15 hover:bg-white'
+                  : 'bg-[#E8F1EF]/90 text-[#062B2F] border-[#062B2F]/15 hover:bg-white'
               }`}
             >
               <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-[#F2A63B]' : ''}`} />
@@ -146,7 +157,7 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
           <button
             type="button"
             onClick={() => onQuickView(product)}
-            className="hidden sm:inline-flex opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity absolute bottom-3 left-3 z-10 min-h-[40px] px-3.5 rounded-xl bg-[#062B2F]/92 text-[#E8F1EF] border border-[#E8F1EF]/20 text-xs font-semibold items-center gap-1.5 hover:bg-[#F2A63B] hover:text-[#101819] cursor-pointer"
+            className="hidden sm:inline-flex opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all duration-200 absolute bottom-3 left-3 z-10 min-h-[40px] px-3.5 rounded-xl bg-[#062B2F]/92 text-[#E8F1EF] border border-[#E8F1EF]/20 text-xs font-semibold items-center gap-1.5 hover:bg-[#F2A63B] hover:text-[#101819] cursor-pointer"
           >
             <Eye className="w-3.5 h-3.5" />
             <span>Quick View</span>
@@ -155,15 +166,15 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
       </div>
 
       {/* Card Body */}
-      <div className="flex-1 flex flex-col pt-4 px-1 pb-1 gap-3">
+      <div className="flex-1 flex flex-col pt-4 px-0.5 pb-0.5 gap-3">
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-mono uppercase tracking-[0.12em] text-[#0E5960] font-semibold inline-flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#6C5CE7]" />
-              {meta.scentFamily}
+          {/* Clean Unboxed Typographic Metadata */}
+          <div className="flex items-center justify-between gap-2 text-xs text-[#0E5960]">
+            <span className="font-mono uppercase tracking-[0.12em] font-medium truncate">
+              {meta.categoryLabel} · {meta.scentFamily}
             </span>
             {!inStock && (
-              <span className="text-xs font-semibold text-red-700">Out of Stock</span>
+              <span className="text-xs font-semibold text-red-700 shrink-0">Out of Stock</span>
             )}
           </div>
 
@@ -182,8 +193,8 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
           </p>
         </div>
 
-        {/* Size Switcher + Price + PerfumeButton */}
-        <div className="mt-auto pt-3 border-t border-[#062B2F]/10 space-y-3">
+        {/* Size Selector + Tabular Price + Signature PerfumeButton */}
+        <div className="mt-auto pt-3.5 border-t border-[#062B2F]/10 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#E8F1EF]">
               {product.sizes.map((sz) => {
@@ -196,7 +207,7 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
                     className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono tabular-nums cursor-pointer transition-colors ${
                       selected
                         ? 'bg-[#062B2F] text-[#E8F1EF] font-semibold'
-                        : 'text-[#101819]/80 hover:bg-white/70'
+                        : 'text-[#101819]/80 hover:bg-white/80'
                     }`}
                   >
                     {sz.label}
@@ -206,14 +217,14 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
             </div>
 
             <div className="text-right">
-              <span className="text-xs text-[#101819]/60 block">{activeSize.label}</span>
+              <span className="text-xs text-[#101819]/60 block">{activeSize.label} Extrait</span>
               <span className="text-base font-mono tabular-nums font-bold text-[#101819]">
                 Rs. {activeSize.price.toLocaleString()}
               </span>
             </div>
           </div>
 
-          <div className="flex justify-center pt-1">
+          <div className="flex justify-center pt-0.5">
             <PerfumeButton
               compact
               disabled={!inStock}

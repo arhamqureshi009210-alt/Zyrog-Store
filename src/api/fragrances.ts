@@ -25,4 +25,10 @@ export const fragrancesApi = {
       method: 'PATCH',
     });
   },
+
+  delete: async (id: string): Promise<void> => {
+    await apiClient<void>(`/fragrances/${id}`, {
+      method: 'DELETE',
+    });
+  },
 };

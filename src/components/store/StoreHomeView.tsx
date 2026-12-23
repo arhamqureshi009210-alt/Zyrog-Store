@@ -8,7 +8,7 @@ import {
   Truck,
   RefreshCw,
 } from 'lucide-react';
-import { StorefrontProduct, WebsiteConfig } from '../../types/storefront';
+import { StorefrontProduct, PerfumeCollectionType, WebsiteConfig } from '../../types/storefront';
 import { ScrollStory3D } from './ScrollStory3D';
 import { SculpturalProductCard } from './SculpturalProductCard';
 import { ProductQuickViewModal } from './ProductQuickViewModal';
@@ -32,6 +32,14 @@ interface StoreHomeViewProps {
 
 export const ProductCard = SculpturalProductCard;
 
+const LINEUP_TABS: Array<{ id: 'all' | PerfumeCollectionType; label: string }> = [
+  { id: 'all', label: 'All Scents' },
+  { id: 'signature', label: 'Signature' },
+  { id: 'men', label: 'Men' },
+  { id: 'women', label: 'Women' },
+  { id: 'unisex', label: 'Unisex' },
+];
+
 export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
   config,
   products,
@@ -47,13 +55,16 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
   onAddToCart,
 }) => {
   const [quickViewProduct, setQuickViewProduct] = useState<StorefrontProduct | null>(null);
+  const [lineupFilter, setLineupFilter] = useState<'all' | PerfumeCollectionType>('all');
   const railRef = useRef<HTMLDivElement | null>(null);
 
   const showcaseProducts = useMemo(() => {
     const featured = products.filter((p) => p.isFeatured);
     const rest = products.filter((p) => !p.isFeatured);
-    return [...featured, ...rest];
-  }, [products]);
+    const ordered = [...featured, ...rest];
+    if (lineupFilter === 'all') return ordered;
+    return ordered.filter((p) => p.collectionType === lineupFilter);
+  }, [products, lineupFilter]);
 
   const recentlyViewedProducts = useMemo(() => {
     if (!recentlyViewedIds.length) return [];
@@ -67,58 +78,87 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
     const el = railRef.current;
     if (!el) return;
     el.scrollBy({
-      left: dir * Math.max(300, el.clientWidth * 0.72),
+      left: dir * Math.max(320, el.clientWidth * 0.72),
       behavior: 'smooth',
     });
   };
 
   return (
     <div className="w-full">
-      {/* 1. Interactive 3D Scroll Story (Arrival -> Top -> Heart -> Base -> Choose) */}
+      {/* 1. Interactive 3D Scroll Story */}
       <ScrollStory3D config={config} products={products} onNavigate={onNavigate} />
 
-      {/* 2. Large Horizontal Product Showcase */}
+      {/* 2. Curated Horizontal Product Showcase with Collection Switcher */}
       <section
         id="home-collection"
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-8"
       >
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#0E5960] font-semibold">
-              The House Lineup
+              {config.collectionHeading || 'The House Lineup'}
             </p>
             <LineRevealHeading
               as="h2"
               lines={['Extracts crafted for', 'lasting presence.']}
               className="text-3xl sm:text-5xl font-semibold leading-[1.08] text-[#101819]"
             />
+            {config.collectionSubheading && (
+              <p className="text-base text-[#101819]/75 max-w-xl pt-1">
+                {config.collectionSubheading}
+              </p>
+            )}
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <button
-              type="button"
-              onClick={() => scrollRail(-1)}
-              aria-label="Scroll showcase left"
-              className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#062B2F]/18 hover:border-[#6C5CE7] text-[#062B2F] flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollRail(1)}
-              aria-label="Scroll showcase right"
-              className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#062B2F]/18 hover:border-[#6C5CE7] text-[#062B2F] flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('/shop')}
-              className="min-h-[44px] px-5 rounded-xl bg-[#F2A63B] hover:bg-[#f5b459] text-[#101819] text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              <span>View Catalog</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+          <div className="flex flex-wrap items-center gap-3 self-start lg:self-auto">
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#DCE8E5]/75 border border-[#062B2F]/10">
+              {LINEUP_TABS.map((tab) => {
+                const active = lineupFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setLineupFilter(tab.id)}
+                    className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-[#062B2F] text-[#E8F1EF]'
+                        : 'text-[#101819]/80 hover:bg-white/75'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => scrollRail(-1)}
+                aria-label="Scroll showcase left"
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#062B2F]/18 hover:border-[#6C5CE7] text-[#062B2F] flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollRail(1)}
+                aria-label="Scroll showcase right"
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#062B2F]/18 hover:border-[#6C5CE7] text-[#062B2F] flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate(lineupFilter === 'all' ? '/shop' : `/shop?filter=${lineupFilter}`)
+                }
+                className="min-h-[44px] px-5 rounded-xl bg-[#F2A63B] hover:bg-[#f5b459] text-[#101819] text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <span>View Catalog</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -149,6 +189,19 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
               </div>
             ))}
           </div>
+        ) : showcaseProducts.length === 0 ? (
+          <div className="rounded-3xl p-10 text-center bg-[#F8FCFB] border border-[#062B2F]/12 space-y-3">
+            <p className="font-serif text-2xl font-semibold text-[#101819]">
+              No fragrances listed under {lineupFilter}.
+            </p>
+            <button
+              type="button"
+              onClick={() => setLineupFilter('all')}
+              className="min-h-[44px] px-5 rounded-xl bg-[#062B2F] text-[#E8F1EF] text-xs font-semibold uppercase tracking-wider cursor-pointer"
+            >
+              Show All Scents
+            </button>
+          </div>
         ) : (
           <div
             ref={railRef}
@@ -174,6 +227,64 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
             ))}
           </div>
         )}
+      </section>
+
+      {/* Atelier Craftsmanship & Concentration Pillars */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-14 sm:pb-20">
+        <div className="rounded-3xl bg-[#F8FCFB] border border-[#062B2F]/12 p-6 sm:p-10 space-y-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#062B2F]/10 pb-6">
+            <div className="space-y-2 max-w-2xl">
+              <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#0E5960] font-semibold">
+                {config.aboutHeading || 'The House of ZYROG'}
+              </p>
+              <LineRevealHeading
+                as="h2"
+                lines={['Compounded for depth,', 'bottled fresh to order.']}
+                className="text-3xl sm:text-4xl font-semibold text-[#101819]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/about')}
+              className="min-h-[44px] inline-flex items-center gap-2 px-5 rounded-xl border border-[#062B2F]/20 hover:border-[#6C5CE7] text-xs font-semibold uppercase tracking-[0.14em] text-[#062B2F] cursor-pointer self-start md:self-auto transition-colors bg-white"
+            >
+              <span>Read House Story</span>
+              <ArrowRight className="w-4 h-4 text-[#F2A63B]" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
+            {[
+              {
+                index: '01',
+                title: config.aboutHighlightOneTitle || 'Small-Batch Compounding',
+                desc:
+                  config.aboutHighlightOneText ||
+                  'Each order is filled fresh from resting aromatic oil reserves to preserve top-note sparkle and warm amber depth.',
+              },
+              {
+                index: '02',
+                title: config.aboutHighlightTwoTitle || 'Three Measured Flacons',
+                desc:
+                  config.aboutHighlightTwoText ||
+                  'Select 18ML travel glass, 30ML signature daily wear, or 50ML presentation flacons fitted with fine-mist atomizers.',
+              },
+              {
+                index: '03',
+                title: config.aboutHighlightThreeTitle || 'Boutique to Doorstep',
+                desc:
+                  config.aboutHighlightThreeText ||
+                  'Dispatched straight from our Lahore counter with verifiable order tracking and 7-day unopened exchange support.',
+              },
+            ].map((item) => (
+              <div key={item.index} className="space-y-2.5">
+                <span className="text-xs font-mono font-semibold text-[#6C5CE7]">{item.index}.</span>
+                <h3 className="font-serif text-2xl font-semibold text-[#101819]">{item.title}</h3>
+                <p className="text-sm text-[#101819]/75 leading-relaxed">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
       </section>
 
       {/* Recently Viewed Strip (if any) */}
@@ -232,7 +343,7 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
 
       {/* 4. Delivery & Payment Information */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 sm:pt-20">
-        <div className="rounded-3xl bg-[#F5FAF9] border border-[#062B2F]/12 p-6 sm:p-10 space-y-8">
+        <div className="rounded-3xl bg-[#F8FCFB] border border-[#062B2F]/12 p-6 sm:p-10 space-y-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-2 max-w-xl">
               <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#0E5960] font-semibold">

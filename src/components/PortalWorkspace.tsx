@@ -13,7 +13,10 @@ import {
   SplitPaymentDetail,
   InventoryMovementType,
   DashboardMetrics,
+  LiquidStockState,
+  MlMixFormula,
 } from '../types/pos';
+import { DEFAULT_LIQUID_STOCK, DEFAULT_ML_MIX_FORMULAS } from '../data/initialData';
 import {
   StorefrontProduct,
   WebsiteConfig,
@@ -23,7 +26,7 @@ import {
 import { computeCartFinancials } from '../utils/money';
 import { playRegisterChime } from '../utils/audioFeedback';
 import { AuthUser } from '../api/auth';
-import { DatabaseDisconnectedError } from '../api/client';
+import { DatabaseDisconnectedError, NetworkOfflineError } from '../api/client';
 import { fragrancesApi } from '../api/fragrances';
 import { customersApi } from '../api/customers';
 import { inventoryApi } from '../api/inventory';
@@ -55,7 +58,7 @@ const INITIAL_FALLBACK_SETTINGS: BusinessSettings = {
   currencySymbol: 'Rs.',
   currencyCode: 'PKR',
   phone: '+92 300 1234567',
-  email: 'info@zyrogfragrance.com',
+  email: 'zyrog.fragrance@gmail.com',
   address: 'Shop # 14, Commercial Center, Main Boulevard, Lahore',
   taxEnabled: false,
   taxName: 'GST',
@@ -142,6 +145,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   const [mlSizes, setMlSizes] = useState<MlSize[]>([]);
   const [fragrances, setFragrances] = useState<Fragrance[]>([]);
   const [bottles, setBottles] = useState<Bottle[]>([]);
+  const [liquidStock, setLiquidStock] = useState<LiquidStockState>(DEFAULT_LIQUID_STOCK);
+  const [mixFormulas, setMixFormulas] = useState<MlMixFormula[]>(DEFAULT_ML_MIX_FORMULAS);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [onlineOrders, setOnlineOrders] = useState<OnlineOrder[]>([]);
@@ -168,7 +173,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   const [isNewBottleModalOpen, setIsNewBottleModalOpen] = useState(false);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [pendingReorderTarget, setPendingReorderTarget] = useState<{
-    itemType: 'fragrance' | 'bottle';
+    itemType: 'fragrance' | 'bottle' | 'liquid';
     itemId: string;
   } | null>(null);
 
@@ -183,7 +188,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   }, [pathname]);
 
   const handleReorderItem = useCallback(
-    (itemType: 'fragrance' | 'bottle', itemId: string) => {
+    (itemType: 'fragrance' | 'bottle' | 'liquid', itemId: string) => {
       setPendingReorderTarget({ itemType, itemId });
       setActiveTab('inventory');
       if (!isAdmin) {
@@ -223,6 +228,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         inventoryApi.getInventory().catch(() => ({
           fragrances: offlineManager.getCachedFragrances(),
           bottles: offlineManager.getCachedBottles(),
+          liquidStock: DEFAULT_LIQUID_STOCK,
+          mixFormulas: DEFAULT_ML_MIX_FORMULAS,
         })),
         inventoryApi.getTransactions().catch(() => offlineManager.getCachedMovements()),
         customersApi.getAll().catch(() => offlineManager.getCachedCustomers()),
@@ -240,6 +247,12 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       if (Array.isArray(inventoryRes?.bottles)) {
         setBottles(inventoryRes.bottles);
         offlineManager.saveBottles(inventoryRes.bottles);
+      }
+      if ((inventoryRes as any)?.liquidStock) {
+        setLiquidStock((inventoryRes as any).liquidStock);
+      }
+      if (Array.isArray((inventoryRes as any)?.mixFormulas)) {
+        setMixFormulas((inventoryRes as any).mixFormulas);
       }
       if (Array.isArray(transactionsRes)) {
         setMovements(transactionsRes);
@@ -315,6 +328,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       ]);
       setFragrances(inventoryRes.fragrances);
       setBottles(inventoryRes.bottles);
+      if (inventoryRes.liquidStock) setLiquidStock(inventoryRes.liquidStock);
+      if (Array.isArray(inventoryRes.mixFormulas)) setMixFormulas(inventoryRes.mixFormulas);
       setMovements(transactionsRes);
       setInvoices(salesRes);
       setCustomers(customersRes);
@@ -335,6 +350,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           .then((inv) => {
             setFragrances(inv.fragrances);
             setBottles(inv.bottles);
+            if (inv.liquidStock) setLiquidStock(inv.liquidStock);
           })
           .catch(() => {});
         void onReloadStorefront();
@@ -493,11 +509,18 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     notes?: string;
     customerEmail?: string;
     sendReceiptEmail?: boolean;
+    creditCustomerId?: string;
+    creditCustomerName?: string;
+    creditCustomerPhone?: string;
   }) => {
+    const resolvedCustomerId = paymentData.creditCustomerId ?? selectedCustomer?.id;
+    const resolvedCustomerName = paymentData.creditCustomerName ?? selectedCustomer?.name;
+    const resolvedCustomerPhone = paymentData.creditCustomerPhone ?? selectedCustomer?.phone;
+
     const salePayload = {
-      customerId: selectedCustomer?.id,
-      customerName: selectedCustomer?.name,
-      customerPhone: selectedCustomer?.phone,
+      customerId: resolvedCustomerId,
+      customerName: resolvedCustomerName,
+      customerPhone: resolvedCustomerPhone,
       customerAddress: selectedCustomer?.address,
       items: cart.map((c) => ({
         fragranceId: c.fragrance.id,
@@ -519,8 +542,12 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       if (navigator.onLine && !isDbDisconnected) {
         try {
           finalInvoice = await salesApi.createSale(salePayload);
-        } catch {
-          finalInvoice = queueOfflineSale(salePayload, paymentData);
+        } catch (saleErr: any) {
+          if (saleErr instanceof NetworkOfflineError || !navigator.onLine) {
+            finalInvoice = queueOfflineSale(salePayload, paymentData);
+          } else {
+            throw saleErr;
+          }
         }
       } else {
         finalInvoice = queueOfflineSale(salePayload, paymentData);
@@ -592,7 +619,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   };
 
   const handleAdjustInventory = async (params: {
-    itemType: 'fragrance' | 'bottle';
+    itemType: 'fragrance' | 'bottle' | 'liquid';
     itemId: string;
     movementType: InventoryMovementType;
     quantityChange: number;
@@ -610,6 +637,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       });
       if (params.itemType === 'fragrance') {
         setFragrances((prev) => prev.map((f) => (f.id === params.itemId ? { ...f, stockMl: res.newStock } : f)));
+      } else if (params.itemType === 'liquid') {
+        setLiquidStock((prev) => ({ ...prev, stockMl: res.newStock, updatedAt: new Date().toISOString() }));
       } else {
         setBottles((prev) => prev.map((b) => (b.id === params.itemId ? { ...b, stockPieces: res.newStock } : b)));
       }
@@ -621,10 +650,53 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     }
   };
 
+  const handleUpdateLiquidSettings = async (
+    patch: Partial<Pick<LiquidStockState, 'name' | 'minStockAlertMl' | 'costPerMl'>>
+  ) => {
+    try {
+      const updated = await inventoryApi.updateLiquidSettings(patch);
+      setLiquidStock(updated);
+      toastService.success('Tank Settings Saved', 'Base liquid configuration updated.');
+    } catch (err: any) {
+      toastService.error('Update Failed', err.message || 'Could not update base liquid settings.');
+    }
+  };
+
+  const handleUpdateMixFormulas = async (formulas: MlMixFormula[]) => {
+    try {
+      const updated = await inventoryApi.updateMixFormulas(formulas);
+      setMixFormulas(updated);
+      toastService.success('Formulas Saved', 'Oil vs. base liquid ratios updated.');
+    } catch (err: any) {
+      toastService.error('Update Failed', err.message || 'Could not save mixing formulas.');
+    }
+  };
+
+  const handleSettleCustomerCredit = async (customerId: string, amount: number, notes?: string) => {
+    try {
+      const updated = await customersApi.payCredit(customerId, amount, notes);
+      setCustomers((prev) => {
+        const next = prev.map((c) => (c.id === customerId ? updated : c));
+        offlineManager.saveCustomers(next);
+        return next;
+      });
+      toastService.success(
+        'Credit Payment Received',
+        `${updated.name} paid ${settings.currencySymbol} ${amount.toLocaleString()}. Remaining: ${settings.currencySymbol} ${(updated.creditBalance || 0).toLocaleString()}.`
+      );
+    } catch (err: any) {
+      toastService.error('Payment Failed', err.message || 'Unable to record credit payment.');
+    }
+  };
+
   const handleSaveFragrance = async (fragData: Omit<Fragrance, 'id' | 'createdAt'>) => {
     try {
       const created = await fragrancesApi.create(fragData);
-      setFragrances((prev) => [...prev, created]);
+      setFragrances((prev) => {
+        const next = [...prev, created];
+        offlineManager.saveFragrances(next);
+        return next;
+      });
       toastService.success('Fragrance Added', `${created.name} added to catalog.`);
     } catch (err: any) {
       toastService.error('Failed to Add Fragrance', err.message);
@@ -634,10 +706,29 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   const handleUpdateFragrance = async (id: string, updates: Partial<Fragrance>) => {
     try {
       const updated = await fragrancesApi.update(id, updates);
-      setFragrances((prev) => prev.map((f) => (f.id === id ? updated : f)));
+      setFragrances((prev) => {
+        const next = prev.map((f) => (f.id === id ? updated : f));
+        offlineManager.saveFragrances(next);
+        return next;
+      });
       toastService.success('Fragrance Updated', `${updated.name} updated.`);
     } catch (err: any) {
       toastService.error('Update Failed', err.message);
+    }
+  };
+
+  const handleDeleteFragrance = async (id: string) => {
+    try {
+      await fragrancesApi.delete(id);
+      setFragrances((prev) => {
+        const next = prev.filter((f) => f.id !== id);
+        offlineManager.saveFragrances(next);
+        return next;
+      });
+      toastService.success('Fragrance Deleted', 'Fragrance permanently removed from catalog.');
+      void onReloadStorefront();
+    } catch (err: any) {
+      toastService.error('Delete Failed', err.message || 'Unable to delete fragrance.');
     }
   };
 
@@ -645,7 +736,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     try {
       const updated = await settingsApi.updateSettings(newSettings);
       setSettings(updated);
-      toastService.success('Settings Saved', 'Business configuration updated.');
+      offlineManager.saveSettings(updated, mlSizes);
+      toastService.success('Settings Saved', 'Business & Storefront contact configuration updated.');
+      void onReloadStorefront();
     } catch (err: any) {
       toastService.error('Failed to Save Settings', err.message);
     }
@@ -768,6 +861,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             fragrances={fragrances}
             bottles={bottles}
             mlSizes={mlSizes}
+            mixFormulas={mixFormulas}
             customers={customers}
             selectedCustomer={selectedCustomer}
             onSelectCustomer={setSelectedCustomer}
@@ -805,7 +899,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             expenses={periodExpenses}
             fragrances={fragrances}
             bottles={bottles}
+            liquidStock={liquidStock}
+            customers={customers}
             onlineOrders={onlineOrders}
+            isLiveStreamConnected={isStaffStreamLive}
             settings={settings}
             metrics={metrics}
             dateFilter={dateFilter}
@@ -818,6 +915,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             onOpenExpenseModal={() => setIsExpenseModalOpen(true)}
             onOpenOnlineOrders={() => handleSelectTab('online-orders')}
             onReorderItem={handleReorderItem}
+            onSettleCustomerCredit={handleSettleCustomerCredit}
             canViewProfit={isAdmin}
           />
         )}
@@ -828,10 +926,14 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           <InventoryView
             fragrances={fragrances}
             bottles={bottles}
+            liquidStock={liquidStock}
+            mixFormulas={mixFormulas}
             movements={movements}
             settings={settings}
             staffName={currentUser.fullName || currentUser.name || 'User'}
             onRecordMovement={handleAdjustInventory}
+            onUpdateLiquidSettings={handleUpdateLiquidSettings}
+            onUpdateMixFormulas={handleUpdateMixFormulas}
             onOpenNewBottleModal={() => setIsNewBottleModalOpen(true)}
             isAdmin={isAdmin}
             pendingReorderTarget={pendingReorderTarget}
@@ -845,6 +947,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             settings={settings}
             onSaveFragrance={handleSaveFragrance}
             onUpdateFragrance={handleUpdateFragrance}
+            onDeleteFragrance={handleDeleteFragrance}
             canEditCost={isAdmin}
           />
         )}
@@ -872,6 +975,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         <PaymentModal
           cart={cart}
           customer={selectedCustomer}
+          customers={customers}
+          onSelectCustomer={setSelectedCustomer}
           staffName={`${currentUser.fullName || currentUser.name || 'Staff'} (${currentUser.role})`}
           subtotal={cartFinancials.subtotal}
           totalCost={cartFinancials.totalCost}

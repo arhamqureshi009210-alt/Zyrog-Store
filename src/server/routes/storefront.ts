@@ -1,9 +1,16 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../db/prisma';
 import { DEFAULT_WEBSITE_CONFIG, OFFICIAL_ZYROG_PRODUCTS } from '../../data/officialCatalog';
+import { DEFAULT_BUSINESS_SETTINGS } from '../../data/initialData';
 import { StorefrontProduct, WebsiteConfig } from '../../types/storefront';
 import { authenticateUser, requireAdmin, recordAuditLog } from '../middleware/auth';
 import { realtimeHub } from '../realtimeHub';
+
+function setNoCacheHeaders(res: Response) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+}
 
 export const storefrontRouter = Router();
 
@@ -40,9 +47,10 @@ async function getStoredWebsiteConfig(): Promise<WebsiteConfig> {
 }
 
 async function getEnrichedProducts(includeUnavailable = false): Promise<StorefrontProduct[]> {
-  const [rawProducts, fragrances] = await Promise.all([
+  const [rawProducts, fragrances, seededFlag] = await Promise.all([
     prisma.storefrontProduct.findMany({ orderBy: { sortOrder: 'asc' } }),
     prisma.fragrance.findMany(),
+    prisma.setting.findUnique({ where: { key: 'official_storefront_seeded' } }).catch(() => null),
   ]);
 
   const fragMap = new Map<string, any>();
@@ -50,7 +58,12 @@ async function getEnrichedProducts(includeUnavailable = false): Promise<Storefro
     fragMap.set(f.id, f);
   }
 
-  const list: StorefrontProduct[] = (rawProducts && rawProducts.length > 0 ? rawProducts : OFFICIAL_ZYROG_PRODUCTS)
+  const sourceProducts =
+    Array.isArray(rawProducts) && (rawProducts.length > 0 || seededFlag?.value === 'true')
+      ? rawProducts
+      : OFFICIAL_ZYROG_PRODUCTS;
+
+  const list: StorefrontProduct[] = sourceProducts
     .map((p: any) => {
       const linked = fragMap.get(p.fragranceId);
       const stockMl = linked ? Number(linked.stockMl) || 0 : undefined;
@@ -99,6 +112,7 @@ storefrontRouter.get('/stream', (_req: Request, res: Response) => {
 // 2. GET /api/storefront/config - Public website copy & appearance config
 storefrontRouter.get('/config', async (_req: Request, res: Response) => {
   try {
+    setNoCacheHeaders(res);
     const config = await getStoredWebsiteConfig();
     res.json({ success: true, data: config });
   } catch (err: any) {
@@ -110,6 +124,7 @@ storefrontRouter.get('/config', async (_req: Request, res: Response) => {
 // 3. GET /api/storefront/catalog - Public product catalog (NEVER includes wholesale cost or profit)
 storefrontRouter.get('/catalog', async (_req: Request, res: Response) => {
   try {
+    setNoCacheHeaders(res);
     const [config, products] = await Promise.all([
       getStoredWebsiteConfig(),
       getEnrichedProducts(false),
@@ -131,6 +146,7 @@ storefrontRouter.get('/catalog', async (_req: Request, res: Response) => {
 // 4. GET /api/storefront/products/:slug - Public single product detail
 storefrontRouter.get('/products/:slug', async (req: Request, res: Response) => {
   try {
+    setNoCacheHeaders(res);
     const slug = String(req.params.slug || '').trim().toLowerCase();
     const products = await getEnrichedProducts(true);
     const matched = products.find((p) => p.slug.toLowerCase() === slug || p.id.toLowerCase() === slug);
@@ -146,6 +162,7 @@ storefrontRouter.get('/products/:slug', async (req: Request, res: Response) => {
 // 5. GET /api/storefront/admin/all - ADMIN ONLY: All products (including hidden) + config
 storefrontRouter.get('/admin/all', authenticateUser, requireAdmin, async (_req: Request, res: Response) => {
   try {
+    setNoCacheHeaders(res);
     const [config, products, fragrances] = await Promise.all([
       getStoredWebsiteConfig(),
       getEnrichedProducts(true),
@@ -244,6 +261,23 @@ storefrontRouter.patch('/config', authenticateUser, requireAdmin, async (req: Re
       update: { value: JSON.stringify(updated) },
       create: { key: 'website_config', value: JSON.stringify(updated) },
     });
+
+    // Keep POS business contact details synchronized with Website CMS edits
+    try {
+      const bizRec = await prisma.setting.findUnique({ where: { key: 'business_settings' } });
+      const bizCurrent = bizRec?.value ? { ...DEFAULT_BUSINESS_SETTINGS, ...JSON.parse(bizRec.value) } : { ...DEFAULT_BUSINESS_SETTINGS };
+      const bizSynced = {
+        ...bizCurrent,
+        ...(body.contactPhone !== undefined ? { phone: updated.contactPhone } : {}),
+        ...(body.contactEmail !== undefined ? { email: updated.contactEmail } : {}),
+        ...(body.contactAddress !== undefined ? { address: updated.contactAddress } : {}),
+      };
+      await prisma.setting.upsert({
+        where: { key: 'business_settings' },
+        update: { value: JSON.stringify(bizSynced) },
+        create: { key: 'business_settings', value: JSON.stringify(bizSynced) },
+      });
+    } catch {}
 
     await recordAuditLog({
       userId: req.user!.id,
@@ -480,6 +514,11 @@ storefrontRouter.delete('/products/:id', authenticateUser, requireAdmin, async (
     }
 
     await prisma.storefrontProduct.delete({ where: { id } });
+    await prisma.setting.upsert({
+      where: { key: 'official_storefront_seeded' },
+      update: { value: 'true' },
+      create: { key: 'official_storefront_seeded', value: 'true' },
+    });
 
     await recordAuditLog({
       userId: req.user!.id,

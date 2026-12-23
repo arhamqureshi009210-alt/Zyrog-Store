@@ -8,7 +8,8 @@ import {
   X, 
   Droplet,
   Power,
-  Lock
+  Lock,
+  Trash2
 } from 'lucide-react';
 import { Fragrance, BusinessSettings } from '../types/pos';
 import { formatMoney } from '../utils/money';
@@ -20,6 +21,7 @@ interface FragranceCatalogViewProps {
   onSaveFragrance: (fragrance: any) => void;
   onUpdateFragrance?: (id: string, updates: Partial<Fragrance>) => void;
   onToggleStatus?: (id: string) => void;
+  onDeleteFragrance?: (id: string) => Promise<void> | void;
   canEditCost?: boolean;
 }
 
@@ -29,11 +31,14 @@ export const FragranceCatalogView: React.FC<FragranceCatalogViewProps> = ({
   onSaveFragrance,
   onUpdateFragrance,
   onToggleStatus,
+  onDeleteFragrance,
   canEditCost = true,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [editingFragrance, setEditingFragrance] = useState<Fragrance | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Form states
   const [name, setName] = useState('');
@@ -220,14 +225,57 @@ export const FragranceCatalogView: React.FC<FragranceCatalogViewProps> = ({
                   </td>
                   {canEditCost && (
                     <td className="py-3 px-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditModal(f)}
-                        className="inline-flex items-center gap-1 text-[11px] text-[#ff8fa3] hover:text-[#ffccd5] bg-[#2b1019] hover:bg-[#3a1522] px-2.5 py-1 rounded transition-colors cursor-pointer"
-                      >
-                        <Edit3 className="w-3 h-3" />
-                        <span>Edit</span>
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditModal(f)}
+                          className="inline-flex items-center gap-1 text-[11px] text-[#ff8fa3] hover:text-[#ffccd5] bg-[#2b1019] hover:bg-[#3a1522] px-2.5 py-1 rounded transition-colors cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                        {onDeleteFragrance && (
+                          confirmDeleteId === f.id ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={deletingId === f.id}
+                                onClick={async () => {
+                                  setDeletingId(f.id);
+                                  try {
+                                    await onDeleteFragrance(f.id);
+                                    setConfirmDeleteId(null);
+                                  } finally {
+                                    setDeletingId(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-white bg-rose-700 hover:bg-rose-600 px-2.5 py-1 rounded transition-colors cursor-pointer disabled:opacity-60"
+                              >
+                                <Check className="w-3 h-3" />
+                                <span>{deletingId === f.id ? 'Deleting...' : 'Confirm'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="inline-flex items-center gap-1 text-[11px] text-[#ffb3c1] hover:text-white bg-[#260d16] hover:bg-[#35111e] px-2 py-1 rounded transition-colors cursor-pointer"
+                                aria-label="Cancel delete"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(f.id)}
+                              className="inline-flex items-center gap-1 text-[11px] text-rose-300 hover:text-rose-100 bg-rose-950/50 hover:bg-rose-900/70 border border-rose-900/60 px-2.5 py-1 rounded transition-colors cursor-pointer"
+                              title="Delete fragrance permanently"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Delete</span>
+                            </button>
+                          )
+                        )}
+                      </div>
                     </td>
                   )}
                 </tr>

@@ -4,7 +4,9 @@ import {
   Fragrance, 
   Bottle, 
   Customer, 
-  Expense 
+  Expense,
+  LiquidStockState,
+  MlMixFormula,
 } from '../types/pos';
 
 export const DEFAULT_BUSINESS_SETTINGS: BusinessSettings = {
@@ -13,7 +15,7 @@ export const DEFAULT_BUSINESS_SETTINGS: BusinessSettings = {
   currencySymbol: 'Rs.',
   currencyCode: 'PKR',
   phone: '+92 300 1234567',
-  email: 'info@zyrogfragrance.com',
+  email: 'zyrog.fragrance@gmail.com',
   address: 'Shop # 14, Commercial Center, Main Boulevard, Lahore',
   taxEnabled: false,
   taxName: 'GST',
@@ -22,6 +24,42 @@ export const DEFAULT_BUSINESS_SETTINGS: BusinessSettings = {
   invoiceFooterMessage: 'Thank you for choosing ZYROG FRAGRANCE. Crafted with purity.',
   returnPolicyMessage: 'Unopened bottles can be exchanged within 7 days with original invoice.',
 };
+
+export const DEFAULT_LIQUID_STOCK: LiquidStockState = {
+  id: 'liquid-base-1',
+  name: "Perfumer's Base Liquid (Solvent)",
+  stockMl: 10000,
+  minStockAlertMl: 1500,
+  costPerMl: 1.5,
+};
+
+export const DEFAULT_ML_MIX_FORMULAS: MlMixFormula[] = [
+  { ml: 15, label: '15 ML', oilMl: 5, liquidMl: 10 },
+  { ml: 18, label: '18 ML', oilMl: 6, liquidMl: 12 },
+  { ml: 30, label: '30 ML', oilMl: 10, liquidMl: 20 },
+  { ml: 50, label: '50 ML', oilMl: 18, liquidMl: 32 },
+  { ml: 100, label: '100 ML', oilMl: 36, liquidMl: 64 },
+];
+
+export function resolveMixRatios(
+  mlSize: number,
+  formulas: MlMixFormula[] = DEFAULT_ML_MIX_FORMULAS
+): { oilMl: number; liquidMl: number } {
+  const cleanMl = Math.max(0, Number(mlSize) || 0);
+  if (cleanMl <= 0) return { oilMl: 0, liquidMl: 0 };
+
+  const matched = formulas.find((f) => Number(f.ml) === cleanMl);
+  if (matched) {
+    const oilMl = Math.max(0, Number(matched.oilMl) || 0);
+    const liquidMl = Math.max(0, Number(matched.liquidMl) || 0);
+    return { oilMl, liquidMl };
+  }
+
+  // Proportional fallback matching 50ML baseline (18/50 = 36% fragrance oil, 32/50 = 64% base liquid)
+  const oilMl = Math.round(cleanMl * 0.36 * 100) / 100;
+  const liquidMl = Math.round((cleanMl - oilMl) * 100) / 100;
+  return { oilMl, liquidMl };
+}
 
 export const DEFAULT_ML_SIZES: MlSize[] = [
   { id: 'size-15', ml: 15, label: '15 ML', isActive: true, sortOrder: 1 },

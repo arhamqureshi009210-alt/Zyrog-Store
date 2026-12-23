@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Compass, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowRight, Compass, RotateCcw } from 'lucide-react';
 import { StorefrontProduct } from '../../types/storefront';
 import { getEnrichedMeta } from '../../utils/fragranceCopy';
 import { ProductVisual } from './ProductVisual';
@@ -178,7 +178,7 @@ export const ScentFinderWidget: React.FC<ScentFinderWidgetProps> = ({
           return (
             <div
               key={prod.id}
-              className="group rounded-3xl p-4 bg-[#E8F1EF] text-[#101819] border border-[#E8F1EF]/20 flex flex-col justify-between gap-3"
+              className="group rounded-3xl p-4 bg-[#F8FCFB] text-[#101819] border border-[#E8F1EF]/25 flex flex-col justify-between gap-3 shadow-lg"
             >
               <div className="space-y-3">
                 <button
@@ -192,10 +192,7 @@ export const ScentFinderWidget: React.FC<ScentFinderWidgetProps> = ({
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs font-mono text-[#0E5960] font-semibold">
-                    <span className="inline-flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5 text-[#6C5CE7]" />
-                      {idx === 0 ? 'Best Match' : `Match #${idx + 1}`}
-                    </span>
+                    <span>{idx === 0 ? 'Best Match' : `Match #${idx + 1}`}</span>
                     <span>{defaultSize?.label || '30ML'}</span>
                   </div>
                   <button

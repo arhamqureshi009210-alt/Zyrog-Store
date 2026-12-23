@@ -6,7 +6,10 @@ import {
   X, 
   Check, 
   Split, 
-  Mail 
+  Mail,
+  HandCoins,
+  UserPlus,
+  User
 } from 'lucide-react';
 import { 
   CartLineItem, 
@@ -22,6 +25,8 @@ import { gmailService } from '../services/gmailService';
 interface PaymentModalProps {
   cart: CartLineItem[];
   customer: Customer | null;
+  customers?: Customer[];
+  onSelectCustomer?: (customer: Customer | null) => void;
   staffName: string;
   subtotal: number;
   totalCost: number;
@@ -40,12 +45,17 @@ interface PaymentModalProps {
     notes?: string;
     customerEmail?: string;
     sendReceiptEmail?: boolean;
+    creditCustomerId?: string;
+    creditCustomerName?: string;
+    creditCustomerPhone?: string;
   }) => void;
 }
 
 export const PaymentModal: React.FC<PaymentModalProps> = ({
   cart,
   customer,
+  customers = [],
+  onSelectCustomer,
   settings,
   grandTotal,
   onClose,
@@ -53,6 +63,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 }) => {
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [cashTendered, setCashTendered] = useState<string>(grandTotal.toString());
+  const [creditPaidNow, setCreditPaidNow] = useState<string>('0');
+  const [creditCustomerName, setCreditCustomerName] = useState<string>('');
+  const [creditCustomerPhone, setCreditCustomerPhone] = useState<string>('');
   const [splitCash, setSplitCash] = useState<string>(Math.floor(grandTotal / 2).toString());
   const [splitElecMethod, setSplitElecMethod] = useState<'card' | 'bank_transfer'>('card');
   const [customerEmail, setCustomerEmail] = useState<string>(customer?.email || '');
@@ -63,6 +76,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const connectedGmail = gmailService.getConnectedEmail();
 
   useEffect(() => {
+    if (customer?.email && !customerEmail) {
+      setCustomerEmail(customer.email);
+      setConfirmSendEmail(customer.email.includes('@'));
+    }
+  }, [customer, customerEmail]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -70,7 +90,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  // Quick cash chips for PKR
   const quickCashOptions = [
     grandTotal,
     Math.ceil(grandTotal / 500) * 500,
@@ -81,6 +100,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   const numCashTendered = parseFloat(cashTendered) || 0;
   const changeDue = Math.max(0, roundMoney(numCashTendered - grandTotal));
+
+  const numCreditPaid = Math.min(grandTotal, Math.max(0, parseFloat(creditPaidNow) || 0));
+  const creditBalanceDue = Math.max(0, roundMoney(grandTotal - numCreditPaid));
 
   const numSplitCash = parseFloat(splitCash) || 0;
   const splitElectronic = Math.max(0, roundMoney(grandTotal - numSplitCash));
@@ -124,6 +146,27 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         notes,
         customerEmail: cleanEmail,
         sendReceiptEmail: shouldSendEmail,
+      });
+    } else if (method === 'credit') {
+      const cleanName = creditCustomerName.trim();
+      const cleanPhone = creditCustomerPhone.trim();
+      if (!customer && (!cleanName || cleanPhone.replace(/\D/g, '').length < 7)) {
+        toastService.warning(
+          'Customer Required for Credit (Udhar)',
+          'Please select an existing customer or enter full Name & Phone number.'
+        );
+        return;
+      }
+      onPaymentSuccess({
+        paymentMethod: 'credit',
+        tenderAmount: numCreditPaid,
+        changeDue: 0,
+        notes,
+        customerEmail: cleanEmail,
+        sendReceiptEmail: shouldSendEmail,
+        creditCustomerId: customer?.id,
+        creditCustomerName: customer ? customer.name : cleanName,
+        creditCustomerPhone: customer ? customer.phone : cleanPhone,
       });
     } else {
       onPaymentSuccess({
@@ -180,11 +223,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           </div>
 
           {/* Payment Method Selector */}
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
             <button
               type="button"
               onClick={() => setMethod('cash')}
-              className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+              className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
                 method === 'cash'
                   ? 'bg-[#a4133c]/35 border-[#ff8fa3] text-[#fff0f3] font-bold'
                   : 'bg-[#240c14] border-[#4a1829] text-[#ffb3c1] hover:bg-[#2b1019]'
@@ -197,7 +240,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             <button
               type="button"
               onClick={() => setMethod('card')}
-              className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+              className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
                 method === 'card'
                   ? 'bg-[#a4133c]/35 border-[#ff8fa3] text-[#fff0f3] font-bold'
                   : 'bg-[#240c14] border-[#4a1829] text-[#ffb3c1] hover:bg-[#2b1019]'
@@ -210,7 +253,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             <button
               type="button"
               onClick={() => setMethod('bank_transfer')}
-              className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+              className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
                 method === 'bank_transfer'
                   ? 'bg-[#a4133c]/35 border-[#ff8fa3] text-[#fff0f3] font-bold'
                   : 'bg-[#240c14] border-[#4a1829] text-[#ffb3c1] hover:bg-[#2b1019]'
@@ -223,7 +266,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             <button
               type="button"
               onClick={() => setMethod('split')}
-              className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+              className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
                 method === 'split'
                   ? 'bg-[#a4133c]/35 border-[#ff8fa3] text-[#fff0f3] font-bold'
                   : 'bg-[#240c14] border-[#4a1829] text-[#ffb3c1] hover:bg-[#2b1019]'
@@ -231,6 +274,19 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             >
               <Split className="w-4 h-4 mx-auto mb-1 text-[#ff8fa3]" />
               <span>Split</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMethod('credit')}
+              className={`col-span-3 sm:col-span-1 p-2 rounded-xl border text-center transition-all cursor-pointer ${
+                method === 'credit'
+                  ? 'bg-amber-900/40 border-amber-400 text-[#fff0f3] font-bold'
+                  : 'bg-[#240c14] border-[#4a1829] text-[#ffb3c1] hover:bg-[#2b1019]'
+              }`}
+            >
+              <HandCoins className="w-4 h-4 mx-auto mb-1 text-amber-300" />
+              <span>Credit / Udhar</span>
             </button>
           </div>
 
@@ -251,7 +307,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 />
               </div>
 
-              {/* Fast Denomination Chips */}
               <div className="flex flex-wrap gap-1.5">
                 {quickCashOptions.map((opt) => (
                   <button
@@ -266,12 +321,132 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 ))}
               </div>
 
-              {/* Change due breakdown */}
               <div className="p-3 bg-[#13060a] border border-[#4a1829] rounded-xl flex items-center justify-between font-mono">
                 <span className="text-[#ff8fa3]">Change Due:</span>
                 <span className={`text-base font-bold tabular-nums ${changeDue > 0 ? 'text-emerald-400' : 'text-[#fff0f3]'}`}>
                   {formatMoney(changeDue, settings.currencySymbol)}
                 </span>
+              </div>
+            </div>
+          )}
+
+          {method === 'credit' && (
+            <div className="space-y-3 pt-1">
+              {/* Customer Account Info or Quick Register */}
+              {customer ? (
+                <div className="p-3 rounded-xl bg-amber-950/25 border border-amber-500/35 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[10px] font-mono uppercase text-amber-300 font-bold flex items-center gap-1">
+                      <User className="w-3 h-3" /> Udhar Account
+                    </div>
+                    <div className="text-sm font-bold text-[#fff0f3] mt-0.5">{customer.name}</div>
+                    <div className="text-[11px] font-mono text-[#ffccd5]">{customer.phone}</div>
+                  </div>
+                  <div className="text-right font-mono">
+                    <div className="text-[10px] text-amber-200/80">Existing Balance</div>
+                    <div className="text-xs font-bold text-amber-300">
+                      {formatMoney(customer.creditBalance || 0, settings.currencySymbol)}
+                    </div>
+                    {onSelectCustomer && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectCustomer(null)}
+                        className="text-[10px] underline text-[#ff8fa3] hover:text-white mt-0.5 cursor-pointer"
+                      >
+                        Change
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/35 space-y-2.5">
+                  <div className="text-[11px] font-semibold text-amber-200 flex items-center gap-1.5">
+                    <UserPlus className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Select or Register Customer for Udhar *</span>
+                  </div>
+
+                  {customers.length > 0 && onSelectCustomer && (
+                    <select
+                      defaultValue=""
+                      onChange={(e) => {
+                        const found = customers.find((c) => c.id === e.target.value) || null;
+                        if (found) onSelectCustomer(found);
+                      }}
+                      className="w-full bg-[#13060a] border border-[#4a1829] text-xs text-[#fff0f3] rounded-lg px-2.5 py-2 outline-none cursor-pointer"
+                    >
+                      <option value="">-- Choose existing customer --</option>
+                      {customers.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.phone})
+                          {(c.creditBalance || 0) > 0 ? ` — Due: Rs. ${c.creditBalance}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={creditCustomerName}
+                      onChange={(e) => setCreditCustomerName(e.target.value)}
+                      placeholder="Customer Name *"
+                      className="bg-[#13060a] border border-[#4a1829] focus:border-amber-400 text-xs text-[#fff0f3] rounded-lg px-2.5 py-2 outline-none"
+                    />
+                    <input
+                      type="tel"
+                      value={creditCustomerPhone}
+                      onChange={(e) => setCreditCustomerPhone(e.target.value)}
+                      placeholder="03XX XXXXXXX *"
+                      className="bg-[#13060a] border border-[#4a1829] focus:border-amber-400 text-xs font-mono text-[#fff0f3] rounded-lg px-2.5 py-2 outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[#ffccd5] font-medium">
+                    Paid Now ({settings.currencySymbol}) <span className="text-[#ff8fa3] text-[10px]">(0 = Full Udhar)</span>
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setCreditPaidNow('0')}
+                      className="px-2 py-0.5 rounded bg-[#2b1019] hover:bg-[#3a1220] border border-[#4a1829] text-[10px] font-mono text-amber-300 cursor-pointer"
+                    >
+                      Rs. 0 Full Credit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCreditPaidNow(String(Math.floor(grandTotal / 2)))}
+                      className="px-2 py-0.5 rounded bg-[#2b1019] hover:bg-[#3a1220] border border-[#4a1829] text-[10px] font-mono text-[#ffccd5] cursor-pointer"
+                    >
+                      Half
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  max={grandTotal}
+                  step="any"
+                  value={creditPaidNow}
+                  onChange={(e) => setCreditPaidNow(e.target.value)}
+                  className="w-full bg-[#13060a] border border-[#4a1829] focus:border-amber-400 text-lg font-mono font-bold text-[#fff0f3] rounded-xl px-3.5 py-2.5 outline-none"
+                />
+              </div>
+
+              <div className="p-3 bg-[#13060a] border border-amber-500/35 rounded-xl space-y-1 font-mono">
+                <div className="flex justify-between text-[11px] text-[#ffb3c1]">
+                  <span>Paid Upfront:</span>
+                  <span>{formatMoney(numCreditPaid, settings.currencySymbol)}</span>
+                </div>
+                <div className="flex justify-between items-center pt-1 border-t border-[#3a1220]">
+                  <span className="text-amber-300 font-bold">Credit Due (Udhar):</span>
+                  <span className="text-base font-bold text-amber-300 tabular-nums">
+                    {formatMoney(creditBalanceDue, settings.currencySymbol)}
+                  </span>
+                </div>
               </div>
             </div>
           )}
@@ -333,12 +508,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Gift box, special decant ratio, reference..."
+              placeholder="Gift box, special bottle request, reference..."
               className="w-full bg-[#13060a] border border-[#4a1829] focus:border-[#ff8fa3] text-white rounded-xl px-3 py-2 outline-none text-xs"
             />
           </div>
 
-          {/* Optional Customer Email for Gmail + EmailJS Thank-You Receipt */}
+          {/* Optional Customer Email */}
           <div className="pt-2 border-t border-[#3a1220] space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label className="text-[#ffccd5] font-medium flex items-center gap-1.5">
@@ -381,7 +556,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           </div>
         </form>
 
-        {/* Pinned Footer Actions — Always reachable on any screen height */}
+        {/* Pinned Footer Actions */}
         <div className="p-4 sm:px-5 bg-[#19080e] border-t border-[#3a1220] flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
@@ -397,7 +572,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             className="flex-1 py-2.5 px-5 rounded-xl bg-[#a4133c] hover:bg-[#c9184a] text-[#fff0f3] font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <Check className="w-4 h-4 stroke-[2.5]" />
-            <span>Confirm &amp; Generate Invoice</span>
+            <span>{method === 'credit' ? 'Confirm Credit Sale' : 'Confirm & Generate Invoice'}</span>
           </button>
         </div>
       </div>

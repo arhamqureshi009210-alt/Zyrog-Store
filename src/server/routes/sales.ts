@@ -1,8 +1,10 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../db/prisma';
+import { DEFAULT_LIQUID_STOCK, DEFAULT_ML_MIX_FORMULAS, resolveMixRatios } from '../../data/initialData';
+import { LiquidStockState, MlMixFormula } from '../../types/pos';
 import { authenticateUser, requireStaffOrAdmin, recordAuditLog } from '../middleware/auth';
 import { createDistributedRateLimiter } from '../middleware/rateLimit';
-import { isValidPhone, sanitizeMultilineText, sanitizeText } from '../utils/validation';
+import { isValidPhone, phonesMatchExact, sanitizeMultilineText, sanitizeText } from '../utils/validation';
 
 export const salesRouter = Router();
 
@@ -90,7 +92,7 @@ function computeReturnWindow(createdAtIso: string) {
   };
 }
 
-// POST /api/sales - Process complete POS Sale
+// POST /api/sales - Process complete POS Sale (including Credit / Udhar & Oil+Liquid blending deductions)
 salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request, res: Response) => {
   try {
     const {
@@ -112,21 +114,96 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
       return res.status(400).json({ success: false, message: 'Cart items are required' });
     }
 
-    // Execute atomic transaction for sale, historical snapshotting, and dual inventory reduction
     const saleResult = await prisma.$transaction(async (tx) => {
-      // 1. Fetch settings for invoice prefix and tax
-      const settingsRecord = await tx.setting.findUnique({ where: { key: 'business_settings' } });
+      // 1. Load business settings, mix formulas & base liquid stock
+      const [settingsRecord, formulasRecord, liquidRecord] = await Promise.all([
+        tx.setting.findUnique({ where: { key: 'business_settings' } }),
+        tx.setting.findUnique({ where: { key: 'ml_mix_formulas' } }),
+        tx.setting.findUnique({ where: { key: 'liquid_stock' } }),
+      ]);
+
       let settings: any = { invoicePrefix: 'INV-', taxEnabled: false, taxRatePercent: 0 };
-      if (settingsRecord) {
+      if (settingsRecord?.value) {
         try {
           settings = JSON.parse(settingsRecord.value);
         } catch {}
       }
 
-      // 2. Prepare and validate sale items with historical cost and price snapshots
+      let mixFormulas: MlMixFormula[] = DEFAULT_ML_MIX_FORMULAS;
+      if (formulasRecord?.value) {
+        try {
+          const parsed = JSON.parse(formulasRecord.value);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            mixFormulas = parsed;
+          }
+        } catch {}
+      }
+
+      let liquidStock: LiquidStockState = { ...DEFAULT_LIQUID_STOCK };
+      if (liquidRecord?.value) {
+        try {
+          const parsed = JSON.parse(liquidRecord.value);
+          liquidStock = {
+            ...DEFAULT_LIQUID_STOCK,
+            ...parsed,
+            stockMl: Math.max(0, Number(parsed?.stockMl ?? DEFAULT_LIQUID_STOCK.stockMl) || 0),
+          };
+        } catch {}
+      }
+
+      // 1b. Resolve customer record (mandatory for Credit / Udhar)
+      let resolvedCustomerId: string | null = customerId || null;
+      let resolvedCustomerName = customerName?.trim() || 'Walk-in Customer';
+      let resolvedCustomerPhone = customerPhone?.trim() || null;
+      let resolvedCustomerAddress = customerAddress?.trim() || null;
+
+      if (paymentMethod === 'credit') {
+        if (!resolvedCustomerId) {
+          const cleanName = sanitizeText(customerName, 100);
+          const cleanPhone = sanitizeText(customerPhone, 32);
+          if (!cleanName || !isValidPhone(cleanPhone)) {
+            throw new Error(
+              'Please select or register a customer (Name & valid Phone) for Credit (Udhar) sales.'
+            );
+          }
+          const existingCusts = (await tx.customer.findMany()) || [];
+          const matchedCust = existingCusts.find((c: any) => phonesMatchExact(cleanPhone, c.phone));
+          if (matchedCust) {
+            resolvedCustomerId = matchedCust.id;
+            resolvedCustomerName = matchedCust.name;
+            resolvedCustomerPhone = matchedCust.phone;
+            resolvedCustomerAddress = resolvedCustomerAddress || matchedCust.address || null;
+          } else {
+            const newCust = await tx.customer.create({
+              data: {
+                name: cleanName,
+                phone: cleanPhone,
+                address: resolvedCustomerAddress,
+                totalOrdersCount: 0,
+                totalSpent: 0,
+                creditBalance: 0,
+              },
+            });
+            resolvedCustomerId = newCust.id;
+            resolvedCustomerName = newCust.name;
+            resolvedCustomerPhone = newCust.phone;
+          }
+        } else {
+          const foundCust = await tx.customer.findUnique({ where: { id: resolvedCustomerId } });
+          if (!foundCust) {
+            throw new Error('Selected customer account not found.');
+          }
+          resolvedCustomerName = foundCust.name;
+          resolvedCustomerPhone = foundCust.phone;
+          resolvedCustomerAddress = resolvedCustomerAddress || foundCust.address || null;
+        }
+      }
+
+      // 2. Prepare and validate sale items with historical cost/price snapshots & oil/liquid ratios
       const preparedItems: any[] = [];
       let calculatedSubtotal = 0;
       let calculatedTotalCost = 0;
+      let totalLiquidDeductionMl = 0;
 
       for (const item of items) {
         const fragrance = await tx.fragrance.findUnique({ where: { id: item.fragranceId } });
@@ -144,6 +221,18 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
 
         const mlSize = Number(item.mlSize);
         const quantity = Math.max(1, parseInt(item.quantity, 10) || 1);
+        const isStandaloneBottle = fragrance.id.startsWith('bottle-');
+        const ratios = resolveMixRatios(mlSize, mixFormulas);
+
+        const oilMlDeduction = isStandaloneBottle
+          ? 0
+          : item.withBottle
+          ? roundMoney(ratios.oilMl * quantity)
+          : roundMoney(mlSize * quantity);
+        const liquidMlDeduction =
+          !isStandaloneBottle && item.withBottle ? roundMoney(ratios.liquidMl * quantity) : 0;
+
+        totalLiquidDeductionMl = roundMoney(totalLiquidDeductionMl + liquidMlDeduction);
 
         // SNAPSHOT HISTORICAL VALUES DIRECTLY FROM MASTER AT TIME OF SALE
         const costPerMlAtSale = roundMoney(Number(fragrance.costPerMl));
@@ -178,13 +267,13 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
           subtotal: lineSubtotal,
           lineCostTotal,
           lineProfit,
-          // Extra data for inventory deduction
-          totalMlDeduction: roundMoney(mlSize * quantity),
+          totalOilDeduction: oilMlDeduction,
+          liquidMlDeduction,
           bottleDeduction: item.withBottle ? quantity : 0,
         });
       }
 
-      // 3. Tax and totals
+      // 3. Tax and totals + Credit / Udhar calculation
       const discount = roundMoney(Math.min(calculatedSubtotal, Number(discountAmount) || 0));
       const taxableAmount = Math.max(0, roundMoney(calculatedSubtotal - discount));
       const taxRate = settings.taxEnabled ? roundMoney(Number(settings.taxRatePercent) || 0) : 0;
@@ -192,13 +281,27 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
       const grandTotal = roundMoney(taxableAmount + taxAmount);
       const grossProfit = roundMoney(taxableAmount - calculatedTotalCost);
 
-      const tender = Math.max(grandTotal, Number(tenderAmount) || grandTotal);
-      const changeDue = roundMoney(Math.max(0, tender - grandTotal));
+      let tender = 0;
+      let changeDue = 0;
+      let paidAmount = grandTotal;
+      let creditAmount = 0;
+      let paymentStatus: 'paid' | 'partial' | 'unpaid' = 'paid';
+
+      if (paymentMethod === 'credit') {
+        paidAmount = roundMoney(Math.min(grandTotal, Math.max(0, Number(tenderAmount) || 0)));
+        creditAmount = roundMoney(Math.max(0, grandTotal - paidAmount));
+        paymentStatus = creditAmount <= 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid';
+        tender = paidAmount;
+        changeDue = 0;
+      } else {
+        tender = Math.max(grandTotal, Number(tenderAmount) || grandTotal);
+        changeDue = roundMoney(Math.max(0, tender - grandTotal));
+      }
 
       // 4. Generate short unique invoice number (e.g. INV10009)
       const invoiceNumber = await getNextInvoiceNumber();
 
-      // 5. Create Sale record
+      // 5. Create Sale record (Customer receipt carries ONLY standard bottle/ml info, never internal mix ratios)
       const createdSale = await tx.sale.create({
         data: {
           invoiceNumber,
@@ -212,13 +315,16 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
           paymentMethod,
           tenderAmount: tender,
           changeDue,
+          paidAmount,
+          creditAmount,
+          paymentStatus,
           splitDetails: splitDetails ? JSON.stringify(splitDetails) : null,
           notes: notes?.trim() || null,
           staffName,
-          customerId: customerId || null,
-          customerName: customerName?.trim() || 'Walk-in Customer',
-          customerPhone: customerPhone?.trim() || null,
-          customerAddress: customerAddress?.trim() || null,
+          customerId: resolvedCustomerId,
+          customerName: resolvedCustomerName,
+          customerPhone: resolvedCustomerPhone,
+          customerAddress: resolvedCustomerAddress,
           items: {
             create: preparedItems.map((pi) => ({
               fragranceId: pi.fragranceId,
@@ -246,38 +352,38 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
         },
       });
 
-      // 6. Reduce inventory and record inventory transactions
+      // 6. Reduce Fragrance Oil, Base Liquid, and Bottle inventory
       for (const pi of preparedItems) {
-        // A. Fragrance ML stock reduction
-        const currentFrag = await tx.fragrance.findUnique({ where: { id: pi.fragranceId } });
-        if (currentFrag) {
-          const prevMl = Number(currentFrag.stockMl);
-          const newMl = roundMoney(Math.max(0, prevMl - pi.totalMlDeduction));
+        if (pi.totalOilDeduction > 0) {
+          const currentFrag = await tx.fragrance.findUnique({ where: { id: pi.fragranceId } });
+          if (currentFrag) {
+            const prevMl = Number(currentFrag.stockMl);
+            const newMl = roundMoney(Math.max(0, prevMl - pi.totalOilDeduction));
 
-          await tx.fragrance.update({
-            where: { id: pi.fragranceId },
-            data: { stockMl: newMl },
-          });
+            await tx.fragrance.update({
+              where: { id: pi.fragranceId },
+              data: { stockMl: newMl },
+            });
 
-          await tx.inventoryTransaction.create({
-            data: {
-              itemType: 'fragrance',
-              itemId: pi.fragranceId,
-              itemName: pi.fragranceName,
-              movementType: 'sale',
-              quantityChange: -pi.totalMlDeduction,
-              previousStock: prevMl,
-              newStock: newMl,
-              unit: 'ML',
-              saleId: createdSale.id,
-              invoiceNumber: createdSale.invoiceNumber,
-              performedBy: staffName,
-              notes: `POS Sale ${createdSale.invoiceNumber} (${pi.mlSize} ML x ${pi.quantity})`,
-            },
-          });
+            await tx.inventoryTransaction.create({
+              data: {
+                itemType: 'fragrance',
+                itemId: pi.fragranceId,
+                itemName: pi.fragranceName,
+                movementType: 'sale',
+                quantityChange: -pi.totalOilDeduction,
+                previousStock: prevMl,
+                newStock: newMl,
+                unit: 'ML',
+                saleId: createdSale.id,
+                invoiceNumber: createdSale.invoiceNumber,
+                performedBy: staffName,
+                notes: `POS Sale ${createdSale.invoiceNumber} (${pi.mlSize}ML x ${pi.quantity} — ${pi.totalOilDeduction}ML oil)`,
+              },
+            });
+          }
         }
 
-        // B. Bottle stock reduction (if bottle selected)
         if (pi.withBottle && pi.bottleId) {
           const currentBottle = await tx.bottle.findUnique({ where: { id: pi.bottleId } });
           if (currentBottle) {
@@ -309,16 +415,52 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
         }
       }
 
-      // 7. Update Customer history if assigned
-      if (customerId) {
-        const existingCust = await tx.customer.findUnique({ where: { id: customerId } });
+      // 6b. Deduct Base Liquid (solvent) used for bottled mixtures
+      if (totalLiquidDeductionMl > 0) {
+        const prevLiquidMl = Number(liquidStock.stockMl) || 0;
+        const newLiquidMl = roundMoney(Math.max(0, prevLiquidMl - totalLiquidDeductionMl));
+        const updatedLiquid: LiquidStockState = {
+          ...liquidStock,
+          stockMl: newLiquidMl,
+          updatedAt: new Date().toISOString(),
+        };
+
+        await tx.setting.upsert({
+          where: { key: 'liquid_stock' },
+          update: { value: JSON.stringify(updatedLiquid) },
+          create: { key: 'liquid_stock', value: JSON.stringify(updatedLiquid) },
+        });
+
+        await tx.inventoryTransaction.create({
+          data: {
+            itemType: 'liquid',
+            itemId: liquidStock.id,
+            itemName: liquidStock.name,
+            movementType: 'sale',
+            quantityChange: -totalLiquidDeductionMl,
+            previousStock: prevLiquidMl,
+            newStock: newLiquidMl,
+            unit: 'ML',
+            saleId: createdSale.id,
+            invoiceNumber: createdSale.invoiceNumber,
+            performedBy: staffName,
+            notes: `POS Sale ${createdSale.invoiceNumber} base liquid blend (-${totalLiquidDeductionMl} ML)`,
+          },
+        });
+      }
+
+      // 7. Update Customer history & Udhar creditBalance if assigned
+      if (resolvedCustomerId) {
+        const existingCust = await tx.customer.findUnique({ where: { id: resolvedCustomerId } });
         const currentOrders = Number(existingCust?.totalOrdersCount) || 0;
         const currentSpent = Number(existingCust?.totalSpent) || 0;
+        const currentCredit = Number(existingCust?.creditBalance) || 0;
         await tx.customer.update({
-          where: { id: customerId },
+          where: { id: resolvedCustomerId },
           data: {
             totalOrdersCount: currentOrders + 1,
-            totalSpent: Math.round((currentSpent + grandTotal + Number.EPSILON) * 100) / 100,
+            totalSpent: roundMoney(currentSpent + grandTotal),
+            creditBalance: roundMoney(currentCredit + creditAmount),
           },
         });
       }
@@ -329,15 +471,18 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
     await recordAuditLog({
       userId: req.user?.id,
       username: req.user?.username || 'staff',
-      action: 'SALE_COMPLETED',
+      action: paymentMethod === 'credit' ? 'CREDIT_SALE_COMPLETED' : 'SALE_COMPLETED',
       entity: 'SALE',
       entityId: saleResult.id,
-      newValue: { invoiceNumber: saleResult.invoiceNumber, grandTotal: Number(saleResult.grandTotal) },
-      notes: `POS Sale ${saleResult.invoiceNumber} completed for Rs ${saleResult.grandTotal} by ${staffName}.`,
+      newValue: {
+        invoiceNumber: saleResult.invoiceNumber,
+        grandTotal: Number(saleResult.grandTotal),
+        creditAmount: Number((saleResult as any).creditAmount || 0),
+      },
+      notes: `POS Sale ${saleResult.invoiceNumber} (${paymentMethod}) Rs ${saleResult.grandTotal} by ${staffName}.`,
       ipAddress: req.ip,
     });
 
-    // Format response matching frontend expectations
     const formatted = {
       ...saleResult,
       subtotal: Number(saleResult.subtotal),
@@ -349,6 +494,9 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
       grossProfit: Number(saleResult.grossProfit),
       tenderAmount: Number(saleResult.tenderAmount),
       changeDue: Number(saleResult.changeDue),
+      paidAmount: Number((saleResult as any).paidAmount ?? saleResult.grandTotal),
+      creditAmount: Number((saleResult as any).creditAmount ?? 0),
+      paymentStatus: (saleResult as any).paymentStatus || 'paid',
       splitDetails: saleResult.splitDetails ? JSON.parse(saleResult.splitDetails) : undefined,
       items: saleResult.items.map((it) => ({
         ...it,
@@ -397,6 +545,9 @@ salesRouter.get('/', authenticateUser, requireStaffOrAdmin, async (req: Request,
       grossProfit: canViewCostAndProfit ? Number(sale.grossProfit) : 0,
       tenderAmount: Number(sale.tenderAmount),
       changeDue: Number(sale.changeDue),
+      paidAmount: Number((sale as any).paidAmount ?? sale.grandTotal),
+      creditAmount: Number((sale as any).creditAmount ?? 0),
+      paymentStatus: (sale as any).paymentStatus || 'paid',
       splitDetails: sale.splitDetails ? JSON.parse(sale.splitDetails) : undefined,
       items: sale.items.map((it) => ({
         ...it,
@@ -662,6 +813,9 @@ salesRouter.get('/:id', authenticateUser, requireStaffOrAdmin, async (req: Reque
       grossProfit: canViewCostAndProfit ? Number(sale.grossProfit) : 0,
       tenderAmount: Number(sale.tenderAmount),
       changeDue: Number(sale.changeDue),
+      paidAmount: Number((sale as any).paidAmount ?? sale.grandTotal),
+      creditAmount: Number((sale as any).creditAmount ?? 0),
+      paymentStatus: (sale as any).paymentStatus || 'paid',
       splitDetails: sale.splitDetails ? JSON.parse(sale.splitDetails) : undefined,
       items: sale.items.map((it) => ({
         ...it,

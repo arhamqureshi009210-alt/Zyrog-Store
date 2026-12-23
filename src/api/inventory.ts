@@ -1,9 +1,11 @@
 import { apiClient } from './client';
-import { Fragrance, Bottle, InventoryMovement } from '../types/pos';
+import { Fragrance, Bottle, InventoryMovement, LiquidStockState, MlMixFormula } from '../types/pos';
 
 export interface InventoryResponse {
   fragrances: Fragrance[];
   bottles: Bottle[];
+  liquidStock: LiquidStockState;
+  mixFormulas: MlMixFormula[];
 }
 
 export const inventoryApi = {
@@ -16,7 +18,7 @@ export const inventoryApi = {
   },
 
   adjustStock: async (data: {
-    itemType: 'fragrance' | 'bottle';
+    itemType: 'fragrance' | 'bottle' | 'liquid';
     itemId: string;
     quantityChange: number;
     movementType?: string;
@@ -26,6 +28,22 @@ export const inventoryApi = {
     return apiClient<{ transaction: InventoryMovement; newStock: number }>('/inventory/adjust', {
       method: 'POST',
       body: JSON.stringify(data),
+    });
+  },
+
+  updateLiquidSettings: async (
+    patch: Partial<Pick<LiquidStockState, 'name' | 'minStockAlertMl' | 'costPerMl'>>
+  ): Promise<LiquidStockState> => {
+    return apiClient<LiquidStockState>('/inventory/liquid-settings', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  updateMixFormulas: async (formulas: MlMixFormula[]): Promise<MlMixFormula[]> => {
+    return apiClient<MlMixFormula[]>('/inventory/mix-formulas', {
+      method: 'PUT',
+      body: JSON.stringify({ formulas }),
     });
   },
 

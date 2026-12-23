@@ -1,8 +1,11 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   DEFAULT_BUSINESS_SETTINGS,
+  DEFAULT_LIQUID_STOCK,
+  DEFAULT_ML_MIX_FORMULAS,
   DEFAULT_ML_SIZES,
   INITIAL_BOTTLES,
 } from '../data/initialData';
@@ -15,7 +18,7 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DB_FILE = path.resolve(__dirname, 'database.json');
+let activeDbFile = path.resolve(__dirname, 'database.json');
 
 export interface DatabaseSchema {
   settings: Record<string, any>;
@@ -70,6 +73,21 @@ function getInitialDatabase(): DatabaseSchema {
       website_config: {
         key: 'website_config',
         value: JSON.stringify(DEFAULT_WEBSITE_CONFIG),
+        updatedAt: now,
+      },
+      liquid_stock: {
+        key: 'liquid_stock',
+        value: JSON.stringify({ ...DEFAULT_LIQUID_STOCK, updatedAt: now }),
+        updatedAt: now,
+      },
+      ml_mix_formulas: {
+        key: 'ml_mix_formulas',
+        value: JSON.stringify(DEFAULT_ML_MIX_FORMULAS),
+        updatedAt: now,
+      },
+      official_storefront_seeded: {
+        key: 'official_storefront_seeded',
+        value: 'true',
         updatedAt: now,
       },
     },
@@ -127,21 +145,31 @@ function getInitialDatabase(): DatabaseSchema {
 
 class LocalDatabase {
   private data: DatabaseSchema;
-  private saveTimeout: NodeJS.Timeout | null = null;
 
   constructor() {
     this.data = this.load();
   }
 
+  private resolveReadablePath(): string {
+    const tmpFallback = path.join(os.tmpdir(), 'zyrog-database.json');
+    if (fs.existsSync(activeDbFile)) return activeDbFile;
+    if (fs.existsSync(tmpFallback)) {
+      activeDbFile = tmpFallback;
+      return tmpFallback;
+    }
+    return activeDbFile;
+  }
+
   private load(): DatabaseSchema {
     try {
-      if (fs.existsSync(DB_FILE)) {
-        const raw = fs.readFileSync(DB_FILE, 'utf-8');
+      const targetFile = this.resolveReadablePath();
+      if (fs.existsSync(targetFile)) {
+        const raw = fs.readFileSync(targetFile, 'utf-8');
         const parsed = JSON.parse(raw);
         // Ensure all keys exist
         const initial = getInitialDatabase();
         return {
-          settings: parsed.settings || initial.settings,
+          settings: { ...initial.settings, ...(parsed.settings || {}) },
           mlSizes: parsed.mlSizes || initial.mlSizes,
           fragrances: parsed.fragrances || initial.fragrances,
           bottles: parsed.bottles || initial.bottles,
@@ -155,7 +183,7 @@ class LocalDatabase {
           auditLogs: parsed.auditLogs || initial.auditLogs,
           suppliers: parsed.suppliers || [],
           onlineOrders: parsed.onlineOrders || [],
-          storefrontProducts: parsed.storefrontProducts || initial.storefrontProducts,
+          storefrontProducts: parsed.storefrontProducts !== undefined ? parsed.storefrontProducts : initial.storefrontProducts,
           saleClaims: parsed.saleClaims || [],
           backups: parsed.backups || [],
           rateLimits: parsed.rateLimits || [],
@@ -175,20 +203,30 @@ class LocalDatabase {
   }
 
   private persistSync(dataToSave: DatabaseSchema) {
+    const serialized = JSON.stringify(dataToSave, null, 2);
+    const writeTarget = (target: string) => {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      const tmpTarget = `${target}.tmp`;
+      fs.writeFileSync(tmpTarget, serialized, 'utf-8');
+      fs.renameSync(tmpTarget, target);
+    };
+
     try {
-      fs.writeFileSync(DB_FILE, JSON.stringify(dataToSave, null, 2), 'utf-8');
-    } catch (e) {
+      writeTarget(activeDbFile);
+    } catch (e: any) {
+      if (e?.code === 'EROFS' || e?.code === 'EACCES') {
+        activeDbFile = path.join(os.tmpdir(), 'zyrog-database.json');
+        try {
+          writeTarget(activeDbFile);
+          return;
+        } catch {}
+      }
       console.error('[LocalDatabase]: Error writing database.json', e);
     }
   }
 
   public save() {
-    if (this.saveTimeout) {
-      clearTimeout(this.saveTimeout);
-    }
-    this.saveTimeout = setTimeout(() => {
-      this.persistSync(this.data);
-    }, 100);
+    this.persistSync(this.data);
   }
 
   public getData(): DatabaseSchema {
@@ -535,10 +573,14 @@ export const settingsRepository = {
   }) {
     const data = localDb.getData();
     const key = args.where.key;
+    const existing = data.settings[key];
     const now = new Date().toISOString();
+    const value = existing
+      ? (args.update.value !== undefined ? args.update.value : existing.value)
+      : args.create.value;
     const record = {
       key,
-      value: args.update.value || args.create.value,
+      value,
       updatedAt: now,
     };
     data.settings[key] = record;

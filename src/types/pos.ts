@@ -72,7 +72,24 @@ export interface Customer {
   notes?: string;
   totalOrdersCount: number;
   totalSpent: number;
+  creditBalance?: number;
   createdAt: string;
+}
+
+export interface LiquidStockState {
+  id: string;
+  name: string;
+  stockMl: number;
+  minStockAlertMl: number;
+  costPerMl?: number;
+  updatedAt?: string;
+}
+
+export interface MlMixFormula {
+  ml: number;
+  label: string;
+  oilMl: number;
+  liquidMl: number;
 }
 
 export interface CartLineItem {
@@ -103,7 +120,7 @@ export interface CartLineItem {
   lineProfit: number;             // lineTotal - lineCostTotal
 }
 
-export type PaymentMethod = 'cash' | 'card' | 'bank_transfer' | 'split';
+export type PaymentMethod = 'cash' | 'card' | 'bank_transfer' | 'split' | 'credit';
 
 export interface SplitPaymentDetail {
   cashAmount: number;
@@ -165,6 +182,9 @@ export interface Invoice {
   paymentMethod: PaymentMethod;
   tenderAmount: number;
   changeDue: number;
+  paidAmount?: number;
+  creditAmount?: number;
+  paymentStatus?: 'paid' | 'partial' | 'unpaid';
   splitDetails?: SplitPaymentDetail;
   
   notes?: string;
@@ -184,7 +204,7 @@ export type InventoryMovementType =
 export interface InventoryMovement {
   id: string;
   timestamp: string;
-  itemType: 'fragrance' | 'bottle';
+  itemType: 'fragrance' | 'bottle' | 'liquid';
   itemId: string;
   itemName: string;
   movementType: InventoryMovementType;

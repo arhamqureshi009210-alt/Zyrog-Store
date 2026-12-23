@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, Wind, Sparkles, Compass } from 'lucide-react';
+import { ArrowDown, ArrowRight, Wind, Compass } from 'lucide-react';
 import { StorefrontProduct, WebsiteConfig } from '../../types/storefront';
 import { HERO_DEFAULT_SET, resolveProductImageSet } from '../../utils/productAssets';
 import { getEnrichedMeta } from '../../utils/fragranceCopy';
@@ -19,7 +19,9 @@ interface ScrollStory3DProps {
 
 interface StoryChapterMeta {
   index: number;
+  targetProgress: number;
   label: string;
+  shortLabel: string;
   title: string;
   getNoteCopy: (p: StorefrontProduct) => { heading: string; list: string[] };
 }
@@ -27,7 +29,9 @@ interface StoryChapterMeta {
 const CHAPTERS: StoryChapterMeta[] = [
   {
     index: 0,
+    targetProgress: 0,
     label: '01 · Arrival',
+    shortLabel: 'Arrival',
     title: 'Distilled into Glass',
     getNoteCopy: (p) => ({
       heading: getEnrichedMeta(p).scentFamily,
@@ -36,7 +40,9 @@ const CHAPTERS: StoryChapterMeta[] = [
   },
   {
     index: 1,
+    targetProgress: 0.28,
     label: '02 · Top Notes',
+    shortLabel: 'Top Notes',
     title: 'Sunlit Saffron Opening',
     getNoteCopy: (p) => ({
       heading: 'Opening Volatility',
@@ -45,16 +51,23 @@ const CHAPTERS: StoryChapterMeta[] = [
   },
   {
     index: 2,
+    targetProgress: 0.52,
     label: '03 · Heart Notes',
+    shortLabel: 'Heart',
     title: 'Immersion in Accord',
     getNoteCopy: (p) => ({
       heading: 'Core Character',
-      list: p.heartNotes && p.heartNotes.length > 0 ? p.heartNotes : [getEnrichedMeta(p).scentFamily, getEnrichedMeta(p).occasion],
+      list:
+        p.heartNotes && p.heartNotes.length > 0
+          ? p.heartNotes
+          : [getEnrichedMeta(p).scentFamily, getEnrichedMeta(p).occasion],
     }),
   },
   {
     index: 3,
+    targetProgress: 0.74,
     label: '04 · Base Notes',
+    shortLabel: 'Base',
     title: 'Warm Woods & Shadow',
     getNoteCopy: (p) => ({
       heading: 'Lasting Sillage',
@@ -63,7 +76,9 @@ const CHAPTERS: StoryChapterMeta[] = [
   },
   {
     index: 4,
+    targetProgress: 0.94,
     label: '05 · Choose',
+    shortLabel: 'Choose',
     title: 'Lift the Cap & Mist',
     getNoteCopy: (p) => ({
       heading: 'Signature Trail',
@@ -125,6 +140,11 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
     );
   }, [storyProducts, selectedProductId, config.heroFeaturedProductId]);
 
+  const startingPrice = useMemo(() => {
+    const prices = (activeProduct.sizes || []).map((s) => s.price).filter((n) => n > 0);
+    return prices.length ? Math.min(...prices) : 619;
+  }, [activeProduct.sizes]);
+
   const heroAsset = useMemo(
     () => resolveProductImageSet(config.heroBannerUrl) || HERO_DEFAULT_SET,
     [config.heroBannerUrl]
@@ -134,7 +154,6 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
     setStillFallback(shouldUseStillFallback());
   }, []);
 
-  // Native non-hijacking scroll listener mapped strictly inside section height
   useEffect(() => {
     const updateProgress = () => {
       const el = wrapperRef.current;
@@ -154,6 +173,17 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
     };
   }, []);
 
+  const handleJumpChapter = (targetProgress: number) => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    const topAbs = window.scrollY + el.getBoundingClientRect().top;
+    const scrollable = Math.max(1, el.offsetHeight - window.innerHeight);
+    window.scrollTo({
+      top: topAbs + scrollable * targetProgress,
+      behavior: stillFallback ? 'auto' : 'smooth',
+    });
+  };
+
   const handleSkipStory = () => {
     const target = document.getElementById('home-collection');
     if (target) {
@@ -168,11 +198,18 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
   const chapterNotes = chapter.getNoteCopy(activeProduct);
   const useStaticHero = stillFallback || webglFailed;
 
-  // Still fallback hero for reduced-motion, save-data, or non-WebGL browsers
   if (useStaticHero) {
     return (
       <section className="relative bg-[#062B2F] text-[#E8F1EF] overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 72% 45%, rgba(242,166,59,0.16), rgba(108,92,231,0.12) 45%, transparent 72%)',
+          }}
+        />
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-6 space-y-6">
             <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#F2A63B] font-semibold">
               {config.heroEyebrow || 'Artisanal Perfumery · Extrait Collection'}
@@ -184,14 +221,14 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
                   .split(/\s+(?=\S+$)/)
                   .slice(0, 2)
               }
-              className="text-4xl sm:text-5xl lg:text-6xl font-semibold leading-[1.06] text-[#E8F1EF]"
+              className="text-4xl sm:text-5xl lg:text-6xl font-semibold leading-[1.05] text-[#E8F1EF]"
             />
             <p className="text-base leading-relaxed text-[#E8F1EF]/85 max-w-xl">
               {config.heroSubheadline ||
                 'Concentrated extraits bottled fresh in 18ML, 30ML, and 50ML flacons with nationwide Cash on Delivery across Pakistan.'}
             </p>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => onNavigate('/shop')}
@@ -212,7 +249,7 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
           </div>
 
           <div className="lg:col-span-6">
-            <div className="relative rounded-2xl overflow-hidden border border-[#E8F1EF]/15 bg-[#0A373C] aspect-[4/3]">
+            <div className="relative rounded-3xl overflow-hidden border border-[#E8F1EF]/18 bg-[#0A373C] aspect-[4/3] shadow-2xl">
               <img
                 src={heroAsset.src}
                 srcSet={heroAsset.srcSet}
@@ -235,30 +272,38 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
     <section
       ref={wrapperRef}
       aria-label="Interactive 3D Fragrance Story"
-      className="relative w-full min-h-[340vh] bg-[#062B2F] text-[#E8F1EF]"
+      className="relative w-full min-h-[290vh] bg-[#062B2F] text-[#E8F1EF]"
     >
-      {/* Sticky full-viewport stage — normal browser scroll drives scrollProgress smoothly forward/backward */}
+      {/* Sticky full-viewport stage — normal browser scroll drives scrollProgress smoothly */}
       <div className="sticky top-0 h-[100svh] w-full overflow-hidden">
-        {/* Background radial Iris / Saffron ambient atmosphere */}
+        {/* Background Atmospheric Radial Halo */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
+          className="pointer-events-none absolute inset-0 transition-all duration-700"
           style={{
             background:
               chapterIdx === 1
-                ? 'radial-gradient(circle at 58% 45%, rgba(242,166,59,0.2), rgba(6,43,47,0) 62%)'
+                ? 'radial-gradient(circle at 60% 45%, rgba(242,166,59,0.22), rgba(6,43,47,0) 64%)'
+                : chapterIdx === 2
+                ? 'radial-gradient(circle at 58% 48%, rgba(108,92,231,0.22), rgba(6,43,47,0) 62%)'
                 : chapterIdx === 4
-                ? 'radial-gradient(circle at 58% 42%, rgba(108,92,231,0.26), rgba(6,43,47,0) 64%)'
-                : 'radial-gradient(circle at 58% 50%, rgba(14,89,96,0.42), rgba(6,43,47,0) 64%)',
+                ? 'radial-gradient(circle at 58% 42%, rgba(108,92,231,0.28), rgba(242,166,59,0.08) 40%, rgba(6,43,47,0) 68%)'
+                : 'radial-gradient(circle at 60% 50%, rgba(14,89,96,0.48), rgba(6,43,47,0) 65%)',
           }}
         />
 
-        {/* Lazy-loaded Three.js Canvas (positioned full-screen so bottle remains uninterrupted) */}
+        {/* Subtle Architectural Edge Frame */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none hidden lg:block absolute inset-6 rounded-3xl border border-[#E8F1EF]/8"
+        />
+
+        {/* Lazy-loaded Three.js Canvas */}
         <div className="absolute inset-0">
           <Suspense
             fallback={
               <div className="w-full h-full flex items-center justify-center bg-[#062B2F]">
-                <div className="w-44 h-56 opacity-75">
+                <div className="w-44 h-56 opacity-80">
                   <ProductVisual product={activeProduct} priority />
                 </div>
               </div>
@@ -273,35 +318,44 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
           </Suspense>
         </div>
 
-        {/* Non-blocking Edge HUD Overlay */}
-        <div className="pointer-events-none relative z-10 h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 flex flex-col justify-between">
-          {/* Top Bar: Chapter indicator + Skip story */}
+        {/* Non-blocking Editorial HUD Overlay */}
+        <div className="pointer-events-none relative z-10 h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-8 flex flex-col justify-between">
+          {/* Top Bar: Interactive Chapter Pills + Active Price + Skip */}
           <div className="flex items-center justify-between gap-3">
-            <div className="pointer-events-auto inline-flex items-center gap-3 rounded-xl bg-[#062B2F]/80 backdrop-blur-md border border-[#E8F1EF]/15 px-3.5 py-2">
-              <span className="text-xs font-mono uppercase tracking-[0.16em] text-[#F2A63B] font-semibold">
-                {chapter.label}
-              </span>
-              <span aria-hidden="true" className="text-[#E8F1EF]/35">
-                ·
-              </span>
-              <span className="text-xs font-medium text-[#E8F1EF] hidden sm:inline">
-                {chapter.title}
-              </span>
+            <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl bg-[#062B2F]/82 backdrop-blur-md border border-[#E8F1EF]/16 p-1.5">
+              {CHAPTERS.map((c) => {
+                const isActive = c.index === chapterIdx;
+                return (
+                  <button
+                    key={c.index}
+                    type="button"
+                    onClick={() => handleJumpChapter(c.targetProgress)}
+                    className={`min-h-[34px] px-2.5 sm:px-3 rounded-xl text-xs font-mono transition-colors cursor-pointer whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#F2A63B] text-[#101819] font-semibold'
+                        : 'text-[#E8F1EF]/75 hover:text-[#E8F1EF]'
+                    }`}
+                  >
+                    <span className="hidden md:inline">0{c.index + 1} {c.shortLabel}</span>
+                    <span className="md:hidden">0{c.index + 1}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <button
               type="button"
               onClick={handleSkipStory}
-              className="pointer-events-auto min-h-[44px] px-4 rounded-xl bg-[#062B2F]/80 backdrop-blur-md border border-[#E8F1EF]/20 hover:border-[#F2A63B] text-xs font-semibold text-[#E8F1EF] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="pointer-events-auto min-h-[44px] px-4 rounded-xl bg-[#062B2F]/82 backdrop-blur-md border border-[#E8F1EF]/20 hover:border-[#F2A63B] text-xs font-semibold text-[#E8F1EF] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <span>Skip story</span>
               <ArrowDown className="w-3.5 h-3.5 text-[#F2A63B]" />
             </button>
           </div>
 
-          {/* Center-Left Editorial Headline & Chapter Notes */}
+          {/* Center-Left Editorial Headline & Chapter Story */}
           <div className="grid grid-cols-1 lg:grid-cols-12 items-end lg:items-center gap-6 my-auto">
-            <div className="lg:col-span-5 space-y-4 pointer-events-auto bg-[#062B2F]/72 backdrop-blur-md sm:bg-transparent sm:backdrop-blur-none p-4 sm:p-0 rounded-2xl border border-[#E8F1EF]/10 sm:border-0">
+            <div className="lg:col-span-5 space-y-4 pointer-events-auto bg-[#062B2F]/78 backdrop-blur-md sm:bg-[#062B2F]/45 sm:backdrop-blur-md p-5 sm:p-6 rounded-3xl border border-[#E8F1EF]/14">
               {chapterIdx === 0 ? (
                 <>
                   <p className="text-xs font-mono uppercase tracking-[0.18em] text-[#F2A63B] font-semibold">
@@ -310,27 +364,27 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
                   <LineRevealHeading
                     as="h1"
                     lines={['Presence distilled', 'into glass.']}
-                    className="text-3xl sm:text-5xl lg:text-6xl font-semibold leading-[1.05] text-[#E8F1EF]"
+                    className="text-3xl sm:text-5xl lg:text-[54px] font-semibold leading-[1.04] text-[#E8F1EF]"
                   />
-                  <p className="text-base leading-relaxed text-[#E8F1EF]/85 max-w-md hidden sm:block">
+                  <p className="text-sm sm:text-base leading-relaxed text-[#E8F1EF]/85 max-w-md hidden sm:block">
                     {config.heroSubheadline ||
-                      'Concentrated extraits bottled fresh in 18ML, 30ML, and 50ML flacons across Pakistan.'}
+                      'Concentrated extraits compounded fresh in 18ML, 30ML, and 50ML flacons across Pakistan.'}
                   </p>
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     <button
                       type="button"
                       onClick={() => onNavigate('/shop')}
-                      className="min-h-[48px] px-7 rounded-xl bg-[#F2A63B] hover:bg-[#f5b459] text-[#101819] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                      className="min-h-[48px] px-7 rounded-xl bg-[#F2A63B] hover:bg-[#f5b459] text-[#101819] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-md"
                     >
                       <span>Shop perfumes</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
-                      onClick={handleSkipStory}
+                      onClick={() => onNavigate(`/product/${activeProduct.slug}`)}
                       className="min-h-[48px] px-5 rounded-xl border border-[#E8F1EF]/30 text-[#E8F1EF] hover:border-[#F2A63B] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
                     >
-                      <span>Explore Lineup</span>
+                      <span>Inspect {activeProduct.name} · Rs. {startingPrice.toLocaleString()}</span>
                     </button>
                   </div>
                 </>
@@ -345,18 +399,16 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
                   <p className="text-sm sm:text-base text-[#E8F1EF]/85 max-w-md">
                     {getEnrichedMeta(activeProduct).wearProfile}
                   </p>
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {chapterNotes.list.map((note) => (
-                      <span
-                        key={note}
-                        className="px-3 py-1.5 rounded-lg bg-[#0E5960]/85 border border-[#E8F1EF]/18 text-xs font-mono text-[#E8F1EF]"
-                      >
-                        {note}
-                      </span>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-xs font-mono text-[#E8F1EF]">
+                    {chapterNotes.list.map((note, idx) => (
+                      <React.Fragment key={note}>
+                        {idx > 0 && <span aria-hidden="true" className="text-[#F2A63B]">·</span>}
+                        <span>{note}</span>
+                      </React.Fragment>
                     ))}
                   </div>
-                  {chapterIdx === 4 && (
-                    <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
+                    {chapterIdx === 4 && (
                       <button
                         type="button"
                         onClick={() => setSprayNonce((n) => n + 1)}
@@ -365,27 +417,26 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
                         <Wind className="w-4 h-4" />
                         <span>Spray Mist</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate(`/product/${activeProduct.slug}`)}
-                        className="min-h-[44px] px-5 rounded-xl bg-[#F2A63B] hover:bg-[#f5b459] text-[#101819] text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2 transition-colors cursor-pointer"
-                      >
-                        <span>Choose {activeProduct.name}</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/product/${activeProduct.slug}`)}
+                      className="min-h-[44px] px-5 rounded-xl bg-[#F2A63B] hover:bg-[#f5b459] text-[#101819] text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <span>Choose {activeProduct.name} · Rs. {startingPrice.toLocaleString()}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Bottom Bar: Interactive Bottle Liquid Switcher + 5-chapter progress dots */}
+          {/* Bottom Bar: Interactive Bottle Liquid Switcher + Drag Instruction */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-              <span className="text-xs font-mono text-[#E8F1EF]/70 pr-1 shrink-0 hidden md:inline-flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-[#F2A63B]" />
-                Tap scent:
+              <span className="text-xs font-mono text-[#E8F1EF]/75 pr-1 shrink-0 hidden md:inline">
+                Tint:
               </span>
               {storyProducts.map((p) => {
                 const selected = p.id === activeProduct.id;
@@ -394,15 +445,15 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
                     key={p.id}
                     type="button"
                     onClick={() => setSelectedProductId(p.id)}
-                    className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+                    className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-2 border transition-colors cursor-pointer ${
                       selected
                         ? 'bg-[#F2A63B] text-[#101819] border-[#F2A63B]'
-                        : 'bg-[#062B2F]/80 text-[#E8F1EF] border-[#E8F1EF]/20 hover:border-[#F2A63B]/70'
+                        : 'bg-[#062B2F]/82 text-[#E8F1EF] border-[#E8F1EF]/20 hover:border-[#F2A63B]/70'
                     }`}
                   >
                     <span
                       aria-hidden="true"
-                      className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                      className="w-2.5 h-2.5 rounded-full border border-black/25 shrink-0"
                       style={{ backgroundColor: p.liquidColorHex }}
                     />
                     <span>{p.name}</span>
@@ -411,20 +462,10 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
               })}
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-2 self-start sm:self-auto">
-              <span className="text-xs font-mono text-[#E8F1EF]/70">
-                Drag bottle · Scroll story
+            <div className="pointer-events-auto flex items-center gap-2.5 self-start sm:self-auto rounded-xl bg-[#062B2F]/70 px-3 py-1.5 border border-[#E8F1EF]/12">
+              <span className="text-xs font-mono text-[#E8F1EF]/80">
+                Drag bottle to spin · Scroll chapters
               </span>
-              <div className="flex items-center gap-1.5" aria-hidden="true">
-                {CHAPTERS.map((c) => (
-                  <span
-                    key={c.index}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      c.index === chapterIdx ? 'w-6 bg-[#F2A63B]' : 'w-2 bg-[#E8F1EF]/30'
-                    }`}
-                  />
-                ))}
-              </div>
             </div>
           </div>
         </div>

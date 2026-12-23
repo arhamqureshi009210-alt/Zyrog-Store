@@ -10,6 +10,14 @@ import {
 import { isFirestoreConfigured, shutdownClientFirestore } from '../server/firebase';
 
 let useLocalFallback = !isFirestoreConfigured;
+let connectPromise: Promise<void> | null = null;
+
+async function ensureConnected() {
+  if (!connectPromise) {
+    connectPromise = prisma.$connect();
+  }
+  await connectPromise;
+}
 
 function isFirestorePermissionOrConnectionError(err: any): boolean {
   const msg = String(err?.message || err || '').toLowerCase();
@@ -33,6 +41,7 @@ function createResilientRepository<T extends { id?: string }>(
   const local = createModelRepository<T>(collectionName, idPrefix);
 
   async function withFallback<R>(fn: (repo: typeof remote) => Promise<R>): Promise<R> {
+    await ensureConnected();
     if (useLocalFallback) {
       return fn(local as any);
     }
@@ -67,6 +76,7 @@ function createResilientRepository<T extends { id?: string }>(
 
 const resilientSettingsRepository = {
   async findUnique(args: { where: { key: string } }) {
+    await ensureConnected();
     if (useLocalFallback) return localSettingsRepository.findUnique(args);
     try {
       return await firestoreSettingsRepository.findUnique(args);
@@ -83,6 +93,7 @@ const resilientSettingsRepository = {
     update: { value: string };
     create: { key: string; value: string };
   }) {
+    await ensureConnected();
     if (useLocalFallback) return localSettingsRepository.upsert(args);
     try {
       return await firestoreSettingsRepository.upsert(args);
@@ -125,26 +136,29 @@ export const prisma: any = {
   stockAlertAck: createResilientRepository('stockAlertAcks', 'ack'),
 
   async $connect() {
-    if (isFirestoreConfigured) {
-      try {
-        await createFirestoreRepository('users', 'usr').count();
-        useLocalFallback = false;
-        console.log('[Prisma Layer]: Connected to Firebase Firestore backend.');
-      } catch (err: any) {
-        if (isFirestorePermissionOrConnectionError(err)) {
-          useLocalFallback = true;
-          await shutdownClientFirestore();
-          console.warn(
-            `[Prisma Layer]: Firestore returned "${err.message}". Using local persistent JSON store (src/db/database.json).`
-          );
+    if (connectPromise) return connectPromise;
+    connectPromise = (async () => {
+      if (isFirestoreConfigured) {
+        try {
+          await createFirestoreRepository('users', 'usr').count();
+          useLocalFallback = false;
+          console.log('[Prisma Layer]: Connected to Firebase Firestore backend.');
+        } catch (err: any) {
+          if (isFirestorePermissionOrConnectionError(err)) {
+            useLocalFallback = true;
+            await shutdownClientFirestore();
+            console.warn(
+              `[Prisma Layer]: Firestore returned "${err.message}". Using local persistent JSON store.`
+            );
+          }
         }
+      } else {
+        useLocalFallback = true;
+        await shutdownClientFirestore();
+        console.warn('[Prisma Layer Notice]: Firestore not configured. Using local persistent JSON store.');
       }
-    } else {
-      useLocalFallback = true;
-      await shutdownClientFirestore();
-      console.warn('[Prisma Layer Notice]: Firestore not configured. Using local persistent JSON store.');
-    }
-    return Promise.resolve();
+    })();
+    return connectPromise;
   },
 
   async $disconnect() {

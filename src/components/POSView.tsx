@@ -26,8 +26,10 @@ import {
   MlSize, 
   Customer, 
   CartLineItem, 
-  BusinessSettings 
+  BusinessSettings,
+  MlMixFormula
 } from '../types/pos';
+import { DEFAULT_ML_MIX_FORMULAS, resolveMixRatios } from '../data/initialData';
 import { formatMoney, buildCartLineItem, computeCartFinancials } from '../utils/money';
 import { playBeepScan, playClickTone } from '../utils/audioFeedback';
 import { toastService } from '../utils/toast';
@@ -36,6 +38,7 @@ interface POSViewProps {
   fragrances: Fragrance[];
   bottles: Bottle[];
   mlSizes: MlSize[];
+  mixFormulas?: MlMixFormula[];
   customers: Customer[];
   selectedCustomer: Customer | null;
   onSelectCustomer: (customer: Customer | null) => void;
@@ -55,6 +58,7 @@ export const POSView: React.FC<POSViewProps> = ({
   fragrances,
   bottles,
   mlSizes,
+  mixFormulas = DEFAULT_ML_MIX_FORMULAS,
   customers,
   selectedCustomer,
   onSelectCustomer,
@@ -141,10 +145,13 @@ export const POSView: React.FC<POSViewProps> = ({
   const handleConfirmAddToCart = () => {
     if (!activeFragrance) return;
 
-    // Check fragrance stock in ML
-    const neededMl = chosenMl * configQty;
-    if (activeFragrance.stockMl < neededMl) {
-      toastService.warning('Insufficient Stock', `Only ${activeFragrance.stockMl} ML remaining of ${activeFragrance.name}.`);
+    const ratios = resolveMixRatios(chosenMl, mixFormulas);
+    const neededOilMl = withBottle ? ratios.oilMl * configQty : chosenMl * configQty;
+    if (activeFragrance.stockMl < neededOilMl) {
+      toastService.warning(
+        'Insufficient Oil Stock',
+        `Only ${activeFragrance.stockMl} ML oil remaining of ${activeFragrance.name} (needs ${neededOilMl} ML oil).`
+      );
       return;
     }
 
@@ -232,17 +239,18 @@ export const POSView: React.FC<POSViewProps> = ({
         chosenSizeMl = default50 ? 50 : (activeSizes[0]?.ml || 50);
       }
 
-      // Check if oil stock suffices for this size; if not, try smaller available size
-      if (matchedFragrance.stockMl < chosenSizeMl) {
+      // Check if oil stock suffices for this bottled blend; if not, try smaller available size
+      const neededScanOil = resolveMixRatios(chosenSizeMl, mixFormulas).oilMl;
+      if (matchedFragrance.stockMl < neededScanOil) {
         const smallerFit = activeSizes
-          .filter((s) => s.ml <= matchedFragrance.stockMl)
+          .filter((s) => resolveMixRatios(s.ml, mixFormulas).oilMl <= matchedFragrance.stockMl)
           .sort((a, b) => b.ml - a.ml)[0];
         if (smallerFit) {
           chosenSizeMl = smallerFit.ml;
         } else {
           toastService.warning(
-            'Insufficient Stock',
-            `Only ${matchedFragrance.stockMl} ML remaining of ${matchedFragrance.name}. Need at least ${chosenSizeMl} ML.`
+            'Insufficient Oil Stock',
+            `Only ${matchedFragrance.stockMl} ML oil remaining of ${matchedFragrance.name}. Need at least ${neededScanOil} ML oil.`
           );
           return;
         }
@@ -693,11 +701,16 @@ export const POSView: React.FC<POSViewProps> = ({
               <span className="flex items-center gap-2 truncate">
                 <User className="w-3.5 h-3.5 text-[#ff8fa3] shrink-0" />
                 {selectedCustomer ? (
-                  <span className="truncate">
+                  <span className="truncate flex items-center gap-2">
                     <span className="font-semibold">{selectedCustomer.name}</span>
-                    <span className="ml-2 text-[10px] font-mono text-[#ffccd5]">
+                    <span className="text-[10px] font-mono text-[#ffccd5]">
                       {selectedCustomer.phone}
                     </span>
+                    {(selectedCustomer.creditBalance || 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-500/40 text-[9px] font-mono text-amber-300 font-bold">
+                        Udhar: {formatMoney(selectedCustomer.creditBalance || 0, settings.currencySymbol)}
+                      </span>
+                    )}
                   </span>
                 ) : (
                   <span className="text-[#ffb3c1]/65">Walk-in Customer (General)</span>
@@ -732,7 +745,14 @@ export const POSView: React.FC<POSViewProps> = ({
                     }`}
                   >
                     <div>
-                      <div className="font-semibold">{c.name}</div>
+                      <div className="font-semibold flex items-center gap-1.5">
+                        <span>{c.name}</span>
+                        {(c.creditBalance || 0) > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-500/40 text-[9px] font-mono text-amber-300">
+                            Udhar {formatMoney(c.creditBalance || 0, settings.currencySymbol)}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10px] text-[#ff8fa3] font-mono">{c.phone}</div>
                     </div>
                     <span className="text-[10px] font-mono text-[#ffb3c1]">
@@ -1074,7 +1094,19 @@ export const POSView: React.FC<POSViewProps> = ({
                 )}
               </div>
 
-              {/* 3. Quantity */}
+              {/* 3. Quantity & Internal Blend Guide */}
+              {withBottle && (() => {
+                const r = resolveMixRatios(chosenMl, mixFormulas);
+                return (
+                  <div className="p-2.5 rounded-xl bg-[#16070c] border border-[#4a1829] flex items-center justify-between text-[11px] font-mono text-[#ffccd5]">
+                    <span className="text-[#ff8fa3]">Internal Lab Mix ({configQty}×):</span>
+                    <span>
+                      {(r.oilMl * configQty)} ML Oil + {(r.liquidMl * configQty)} ML Base Liquid
+                    </span>
+                  </div>
+                );
+              })()}
+
               <div className="flex items-center justify-between pt-2 border-t border-[#3a1220]">
                 <span className="font-mono uppercase text-[#ff8fa3]">Quantity:</span>
                 <div className="flex items-center gap-2 bg-[#16070c] border border-[#4a1829] rounded-lg p-1">

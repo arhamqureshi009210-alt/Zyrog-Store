@@ -9,6 +9,8 @@ import {
 import { createDistributedRateLimiter } from '../middleware/rateLimit';
 import { realtimeHub } from '../realtimeHub';
 import { DEFAULT_WEBSITE_CONFIG } from '../../data/officialCatalog';
+import { DEFAULT_LIQUID_STOCK, DEFAULT_ML_MIX_FORMULAS, resolveMixRatios } from '../../data/initialData';
+import { LiquidStockState, MlMixFormula } from '../../types/pos';
 import { OnlineOrderStatus } from '../../types/storefront';
 import {
   isValidEmail,
@@ -186,11 +188,33 @@ onlineOrdersRouter.post(
         } catch {}
       }
 
-      // Verify catalog & prices exclusively on server
-      const [allProducts, allFragrances] = await Promise.all([
+      // Verify catalog, oil stock, & base liquid stock exclusively on server
+      const [allProducts, allFragrances, formulasRec, liquidRec] = await Promise.all([
         prisma.storefrontProduct.findMany(),
         prisma.fragrance.findMany(),
+        prisma.setting.findUnique({ where: { key: 'ml_mix_formulas' } }),
+        prisma.setting.findUnique({ where: { key: 'liquid_stock' } }),
       ]);
+
+      let mixFormulas: MlMixFormula[] = DEFAULT_ML_MIX_FORMULAS;
+      if (formulasRec?.value) {
+        try {
+          const parsed = JSON.parse(formulasRec.value);
+          if (Array.isArray(parsed) && parsed.length > 0) mixFormulas = parsed;
+        } catch {}
+      }
+
+      let liquidStock: LiquidStockState = { ...DEFAULT_LIQUID_STOCK };
+      if (liquidRec?.value) {
+        try {
+          const parsed = JSON.parse(liquidRec.value);
+          liquidStock = {
+            ...DEFAULT_LIQUID_STOCK,
+            ...parsed,
+            stockMl: Math.max(0, Number(parsed?.stockMl ?? DEFAULT_LIQUID_STOCK.stockMl) || 0),
+          };
+        } catch {}
+      }
 
       const productMap = new Map<string, any>();
       for (const p of allProducts) productMap.set(p.id, p);
@@ -198,6 +222,7 @@ onlineOrdersRouter.post(
       for (const f of allFragrances) fragranceMap.set(f.id, f);
 
       const mlDemand = new Map<string, number>();
+      let totalLiquidDemandMl = 0;
       const preparedItems: any[] = [];
       let subtotal = 0;
 
@@ -247,10 +272,15 @@ onlineOrdersRouter.post(
           });
         }
 
+        const ratios = resolveMixRatios(mlSize, mixFormulas);
+        const oilNeeded = roundMoney(ratios.oilMl * qty);
+        const liquidNeeded = roundMoney(ratios.liquidMl * qty);
+        totalLiquidDemandMl = roundMoney(totalLiquidDemandMl + liquidNeeded);
+
         const fragranceId = product.fragranceId;
         const fragRecord = fragranceId ? fragranceMap.get(fragranceId) : null;
         if (fragRecord) {
-          const nextDemand = (mlDemand.get(fragRecord.id) || 0) + mlSize * qty;
+          const nextDemand = roundMoney((mlDemand.get(fragRecord.id) || 0) + oilNeeded);
           mlDemand.set(fragRecord.id, nextDemand);
         }
 
@@ -267,10 +297,12 @@ onlineOrdersRouter.post(
           unitPrice: authoritativePrice,
           subtotal: lineSubtotal,
           imageUrl: product.imageUrl || null,
+          oilDeductedMl: oilNeeded,
+          liquidDeductedMl: liquidNeeded,
         });
       }
 
-      // Check sufficient oil stock BEFORE committing order
+      // Check sufficient oil stock & base liquid stock BEFORE committing order
       for (const [fragId, neededMl] of mlDemand.entries()) {
         const frag = fragranceMap.get(fragId);
         const availableMl = Number(frag?.stockMl) || 0;
@@ -278,9 +310,17 @@ onlineOrdersRouter.post(
           return res.status(409).json({
             success: false,
             code: 'INSUFFICIENT_STOCK',
-            message: `Insufficient stock for ${frag?.name || 'selected fragrance'}. Requested ${neededMl}ML, available ${availableMl}ML.`,
+            message: `Insufficient stock for ${frag?.name || 'selected fragrance'}. Please try a smaller size or lower quantity.`,
           });
         }
+      }
+
+      if (totalLiquidDemandMl > 0 && Number(liquidStock.stockMl) < totalLiquidDemandMl) {
+        return res.status(409).json({
+          success: false,
+          code: 'INSUFFICIENT_STOCK',
+          message: 'Bottling base stock is temporarily low for this quantity. Please reduce quantity or contact boutique support.',
+        });
       }
 
       // Server-side discount code verification
@@ -366,6 +406,7 @@ onlineOrdersRouter.post(
         source: 'online_store' as const,
         inventoryDeducted: true,
         inventoryRestored: false,
+        liquidDeductedMl: totalLiquidDemandMl,
         statusHistory: [
           {
             status: 'Pending' as OnlineOrderStatus,
@@ -377,7 +418,7 @@ onlineOrdersRouter.post(
         updatedAt: now,
       };
 
-      // Deduct stock & record movements
+      // Deduct oil & base liquid stock & record movements
       for (const [fragId, neededMl] of mlDemand.entries()) {
         const frag = fragranceMap.get(fragId);
         if (!frag) continue;
@@ -401,7 +442,37 @@ onlineOrdersRouter.post(
             unit: 'ML',
             invoiceNumber: orderNumber,
             performedBy: 'Online Store',
-            notes: `Online Order ${orderNumber} placed by ${orderDoc.customerName} (${neededMl} ML)`,
+            notes: `Online Order ${orderNumber} placed by ${orderDoc.customerName} (-${neededMl} ML oil)`,
+          },
+        });
+      }
+
+      if (totalLiquidDemandMl > 0) {
+        const prevLiquidStock = Number(liquidStock.stockMl) || 0;
+        const newLiquidStock = roundMoney(Math.max(0, prevLiquidStock - totalLiquidDemandMl));
+        const updatedLiquid: LiquidStockState = {
+          ...liquidStock,
+          stockMl: newLiquidStock,
+          updatedAt: now,
+        };
+        await prisma.setting.upsert({
+          where: { key: 'liquid_stock' },
+          update: { value: JSON.stringify(updatedLiquid) },
+          create: { key: 'liquid_stock', value: JSON.stringify(updatedLiquid) },
+        });
+        await prisma.inventoryTransaction.create({
+          data: {
+            itemType: 'liquid',
+            itemId: liquidStock.id,
+            itemName: liquidStock.name,
+            movementType: 'sale',
+            quantityChange: -totalLiquidDemandMl,
+            previousStock: prevLiquidStock,
+            newStock: newLiquidStock,
+            unit: 'ML',
+            invoiceNumber: orderNumber,
+            performedBy: 'Online Store',
+            notes: `Online Order ${orderNumber} base liquid blend (-${totalLiquidDemandMl} ML)`,
           },
         });
       }
@@ -437,10 +508,15 @@ onlineOrdersRouter.post(
         updatedFragranceIds: Array.from(mlDemand.keys()),
       });
 
+      // Return clean order object without internal mix formula fields
+      const { liquidDeductedMl: _omitLiquid, ...publicOrder } = created as any;
       res.status(201).json({
         success: true,
         message: 'Your ZYROG order has been placed successfully.',
-        data: created,
+        data: {
+          ...publicOrder,
+          items: (publicOrder.items || []).map(({ oilDeductedMl: _o, liquidDeductedMl: _l, ...it }: any) => it),
+        },
       });
     } catch (error: any) {
       console.error('Error placing online order:', error);
@@ -587,35 +663,102 @@ onlineOrdersRouter.patch(
 
       let inventoryRestored = Boolean(existing.inventoryRestored);
 
-      // Restore deducted oil stock automatically (once) when an order is cancelled
+      // Restore deducted oil & base liquid stock automatically (once) when an order is cancelled
       if (status === 'Cancelled' && existing.inventoryDeducted && !inventoryRestored) {
+        const [formulasRec, liquidRec] = await Promise.all([
+          prisma.setting.findUnique({ where: { key: 'ml_mix_formulas' } }),
+          prisma.setting.findUnique({ where: { key: 'liquid_stock' } }),
+        ]);
+        let mixFormulas: MlMixFormula[] = DEFAULT_ML_MIX_FORMULAS;
+        if (formulasRec?.value) {
+          try {
+            const parsed = JSON.parse(formulasRec.value);
+            if (Array.isArray(parsed) && parsed.length > 0) mixFormulas = parsed;
+          } catch {}
+        }
+
+        let restoreLiquidMl = 0;
+        const restoredFragIds: string[] = [];
+
         for (const it of existing.items || []) {
-          if (!it.fragranceId) continue;
+          const qty = Number(it.quantity) || 1;
+          const ratios = resolveMixRatios(Number(it.mlSize) || 0, mixFormulas);
+          const oilRestore =
+            it.oilDeductedMl !== undefined
+              ? Number(it.oilDeductedMl)
+              : roundMoney(ratios.oilMl * qty);
+          const liquidPart =
+            it.liquidDeductedMl !== undefined
+              ? Number(it.liquidDeductedMl)
+              : roundMoney(ratios.liquidMl * qty);
+          restoreLiquidMl = roundMoney(restoreLiquidMl + liquidPart);
+
+          if (!it.fragranceId || oilRestore <= 0) continue;
           const frag = await prisma.fragrance.findUnique({ where: { id: it.fragranceId } });
           if (!frag) continue;
-          const restoreMl = roundMoney((Number(it.mlSize) || 0) * (Number(it.quantity) || 1));
           const prevStock = Number(frag.stockMl) || 0;
-          const newStock = roundMoney(prevStock + restoreMl);
+          const newStock = roundMoney(prevStock + oilRestore);
 
           await prisma.fragrance.update({
             where: { id: frag.id },
             data: { stockMl: newStock },
           });
+          restoredFragIds.push(frag.id);
           await prisma.inventoryTransaction.create({
             data: {
               itemType: 'fragrance',
               itemId: frag.id,
               itemName: frag.name,
               movementType: 'Return',
-              quantityChange: restoreMl,
+              quantityChange: oilRestore,
               previousStock: prevStock,
               newStock,
               unit: 'ML',
               invoiceNumber: existing.orderNumber,
               performedBy: `${req.user?.fullName || req.user?.email} (${req.user?.role})`,
-              notes: `Stock restored from cancelled online order ${existing.orderNumber}`,
+              notes: `Oil stock restored from cancelled online order ${existing.orderNumber}`,
             },
           });
+        }
+
+        const totalLiquidRestore =
+          Number(existing.liquidDeductedMl) > 0 ? Number(existing.liquidDeductedMl) : restoreLiquidMl;
+        if (totalLiquidRestore > 0) {
+          let liquidStock: LiquidStockState = { ...DEFAULT_LIQUID_STOCK };
+          if (liquidRec?.value) {
+            try {
+              liquidStock = { ...DEFAULT_LIQUID_STOCK, ...JSON.parse(liquidRec.value) };
+            } catch {}
+          }
+          const prevLiquid = Number(liquidStock.stockMl) || 0;
+          const newLiquid = roundMoney(prevLiquid + totalLiquidRestore);
+          await prisma.setting.upsert({
+            where: { key: 'liquid_stock' },
+            update: { value: JSON.stringify({ ...liquidStock, stockMl: newLiquid, updatedAt: now }) },
+            create: {
+              key: 'liquid_stock',
+              value: JSON.stringify({ ...liquidStock, stockMl: newLiquid, updatedAt: now }),
+            },
+          });
+          await prisma.inventoryTransaction.create({
+            data: {
+              itemType: 'liquid',
+              itemId: liquidStock.id,
+              itemName: liquidStock.name,
+              movementType: 'Return',
+              quantityChange: totalLiquidRestore,
+              previousStock: prevLiquid,
+              newStock: newLiquid,
+              unit: 'ML',
+              invoiceNumber: existing.orderNumber,
+              performedBy: `${req.user?.fullName || req.user?.email} (${req.user?.role})`,
+              notes: `Base liquid restored from cancelled online order ${existing.orderNumber}`,
+            },
+          });
+        }
+
+        if (restoredFragIds.length > 0) {
+          realtimeHub.broadcastPublic('inventory:updated', { updatedFragranceIds: restoredFragIds });
         }
         inventoryRestored = true;
       }

@@ -15,15 +15,18 @@ import {
   CheckCircle,
   FileText,
   Lock,
-  RefreshCw
+  RefreshCw,
+  HandCoins
 } from 'lucide-react';
 import { 
   Invoice, 
   Expense, 
   Fragrance, 
   Bottle, 
+  Customer,
   BusinessSettings, 
-  DashboardMetrics 
+  DashboardMetrics,
+  LiquidStockState
 } from '../types/pos';
 import { OnlineOrder } from '../types/storefront';
 import { formatMoney } from '../utils/money';
@@ -33,7 +36,10 @@ interface DashboardViewProps {
   expenses: Expense[];
   fragrances: Fragrance[];
   bottles: Bottle[];
+  liquidStock?: LiquidStockState;
+  customers?: Customer[];
   onlineOrders?: OnlineOrder[];
+  isLiveStreamConnected?: boolean;
   settings: BusinessSettings;
   metrics: DashboardMetrics;
   dateFilter: 'today' | 'week' | 'month' | 'year' | 'all';
@@ -41,7 +47,8 @@ interface DashboardViewProps {
   onViewInvoice: (invoice: Invoice) => void;
   onOpenExpenseModal: () => void;
   onOpenOnlineOrders?: () => void;
-  onReorderItem?: (itemType: 'fragrance' | 'bottle', itemId: string) => void;
+  onReorderItem?: (itemType: 'fragrance' | 'bottle' | 'liquid', itemId: string) => void;
+  onSettleCustomerCredit?: (customerId: string, amount: number, notes?: string) => Promise<void>;
   canViewProfit?: boolean;
 }
 
@@ -50,7 +57,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   expenses: _expenses,
   fragrances,
   bottles,
+  liquidStock,
+  customers = [],
   onlineOrders = [],
+  isLiveStreamConnected = false,
   settings,
   metrics,
   dateFilter,
@@ -59,14 +69,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenExpenseModal,
   onOpenOnlineOrders,
   onReorderItem,
+  onSettleCustomerCredit,
   canViewProfit = true,
 }) => {
+  const [creditPayInputs, setCreditPayInputs] = useState<Record<string, string>>({});
+  const [settlingCustomerId, setSettlingCustomerId] = useState<string | null>(null);
+
   const lowStockFragrances = fragrances.filter((f) => f.stockMl <= f.minStockAlertMl);
   const lowStockBottles = bottles.filter((b) => b.stockPieces <= b.minStockAlertPieces);
+  const isLiquidLow = Boolean(liquidStock && liquidStock.stockMl <= liquidStock.minStockAlertMl);
+  const totalAlertCount = lowStockFragrances.length + lowStockBottles.length + (isLiquidLow ? 1 : 0);
+
   const pendingOnlineCount = onlineOrders.filter((o) => o.status === 'Pending').length;
   const activeOnlineCount = onlineOrders.filter((o) =>
-    ['Pending', 'Confirmed', 'Packing'].includes(o.status)
+    ['Pending', 'Confirmed', 'Preparing', 'Packing', 'Ready', 'Shipped'].includes(o.status)
   ).length;
+  const deliveredOnlineCount = onlineOrders.filter((o) => o.status === 'Delivered').length;
+
+  const creditCustomers = customers
+    .filter((c) => (Number(c.creditBalance) || 0) > 0)
+    .sort((a, b) => (Number(b.creditBalance) || 0) - (Number(a.creditBalance) || 0));
+  const totalUdharReceivable = creditCustomers.reduce(
+    (sum, c) => sum + (Number(c.creditBalance) || 0),
+    0
+  );
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 bg-[#13060a] text-[#fff0f3] custom-scroll min-h-0">
@@ -225,13 +251,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="bg-[#1d0b11] border border-[#4a1829] rounded-2xl p-4 space-y-2">
           <div className="flex items-center justify-between text-[#ffccd5] text-xs font-mono font-bold">
             <span>Stock Status</span>
-            <AlertTriangle className={`w-4 h-4 ${lowStockFragrances.length + lowStockBottles.length > 0 ? 'text-[#ff8fa3]' : 'text-emerald-400'}`} />
+            <AlertTriangle className={`w-4 h-4 ${totalAlertCount > 0 ? 'text-[#ff8fa3]' : 'text-emerald-400'}`} />
           </div>
           <div className="font-mono text-xl font-bold text-white">
-            {lowStockFragrances.length + lowStockBottles.length} Alerts
+            {totalAlertCount} Alerts
           </div>
           <div className="text-[11px] text-[#ffccd5] font-mono">
-            {lowStockFragrances.length} oils, {lowStockBottles.length} bottles low
+            {lowStockFragrances.length} oils, {lowStockBottles.length} bottles{isLiquidLow ? ', 1 liquid low' : ''}
           </div>
         </div>
 
@@ -332,12 +358,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </h3>
             </div>
 
-            {(lowStockFragrances.length === 0 && lowStockBottles.length === 0) ? (
+            {(lowStockFragrances.length === 0 && lowStockBottles.length === 0 && !isLiquidLow) ? (
               <div className="text-xs text-slate-400 py-4 text-center">
-                All fragrances and bottles are above minimum stock thresholds.
+                All fragrances, base liquid, and bottles are above minimum stock thresholds.
               </div>
             ) : (
               <div className="space-y-2 text-xs">
+                {isLiquidLow && liquidStock && (
+                  <div className="p-2.5 rounded-lg bg-rose-950/35 border border-rose-500/40 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium text-white truncate">{liquidStock.name}</div>
+                      <div className="text-[10px] text-[#ffccd5] font-mono">
+                        Base Liquid: {liquidStock.stockMl} ML remaining (Min: {liquidStock.minStockAlertMl} ML)
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onReorderItem?.('liquid', liquidStock.id)}
+                      className="shrink-0 text-[10px] uppercase font-mono font-bold px-2.5 py-1 rounded-md bg-[#a4133c]/25 hover:bg-[#a4133c] text-[#ffccd5] hover:text-[#fff0f3] border border-[#c9184a]/45 transition-colors cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Refill</span>
+                    </button>
+                  </div>
+                )}
+
                 {lowStockFragrances.map((f) => (
                   <div
                     key={f.id}
@@ -385,7 +430,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
           </div>
 
-          {/* Online Store Queue (Neon Cyan) */}
+          {/* Online E-Commerce Sync Card */}
           <div className="bg-[#1d0b11] border border-[#4a1829] rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -394,50 +439,140 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   Online E-Commerce Sync
                 </h3>
               </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#590d22] text-[#ffccd5] border border-[#a4133c]/40">
-                Cloud Ready
+              <span
+                className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${
+                  isLiveStreamConnected
+                    ? 'bg-emerald-950/50 text-emerald-300 border-emerald-500/40'
+                    : 'bg-[#590d22] text-[#ffccd5] border-[#a4133c]/40'
+                }`}
+              >
+                {isLiveStreamConnected ? 'Live Stream Active' : 'Cloud Synced'}
               </span>
             </div>
 
             <p className="text-xs text-[#ff8fa3]">
-              Online customer orders placed through the e-commerce storefront will synchronize directly into this POS inventory queue.
+              Syncs customer website orders into your POS queue in real time, deducts oil + base liquid automatically, and restores stock if cancelled.
             </p>
 
-            <div className="p-4 rounded-xl bg-[#16070c] border border-[#4a1829] text-center text-xs space-y-2">
-              {activeOnlineCount > 0 ? (
-                <>
-                  <ShoppingBag className="w-5 h-5 mx-auto text-[#ff8fa3]" />
-                  <div className="font-semibold text-[#fff0f3]">
-                    {pendingOnlineCount > 0
-                      ? `${pendingOnlineCount} Pending · ${activeOnlineCount} Active Online Orders`
-                      : `${activeOnlineCount} Orders Awaiting Dispatch`}
-                  </div>
-                  <div className="text-[11px] text-[#ffb3c1]/80 font-mono">
-                    {onlineOrders.length} total web order{onlineOrders.length !== 1 ? 's' : ''} recorded
-                  </div>
-                  {onOpenOnlineOrders && (
-                    <button
-                      type="button"
-                      onClick={onOpenOnlineOrders}
-                      className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#a4133c] hover:bg-[#c9184a] text-[#fff0f3] text-[11px] font-semibold transition-colors cursor-pointer"
-                    >
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                      <span>Manage Online Orders</span>
-                    </button>
+            <div className="p-3.5 rounded-xl bg-[#16070c] border border-[#4a1829] space-y-3 text-xs">
+              <div className="grid grid-cols-3 gap-2 text-center font-mono">
+                <div className="p-2 rounded-lg bg-[#1d0b11] border border-[#3a1220]">
+                  <div className="text-base font-bold text-amber-300">{pendingOnlineCount}</div>
+                  <div className="text-[10px] text-[#ff8fa3]">Pending</div>
+                </div>
+                <div className="p-2 rounded-lg bg-[#1d0b11] border border-[#3a1220]">
+                  <div className="text-base font-bold text-[#ffccd5]">{activeOnlineCount}</div>
+                  <div className="text-[10px] text-[#ff8fa3]">Active</div>
+                </div>
+                <div className="p-2 rounded-lg bg-[#1d0b11] border border-[#3a1220]">
+                  <div className="text-base font-bold text-emerald-300">{deliveredOnlineCount}</div>
+                  <div className="text-[10px] text-[#ff8fa3]">Delivered</div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] font-mono text-[#ffb3c1]/80 flex items-center gap-1.5">
+                  {activeOnlineCount > 0 ? (
+                    <ShoppingBag className="w-3.5 h-3.5 text-[#ff8fa3]" />
+                  ) : (
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
                   )}
-                </>
-              ) : (
-                <>
-                  <CheckCircle className="w-5 h-5 mx-auto text-emerald-400" />
-                  <div className="font-medium text-[#ffb3c1]">Inventory Sync Active</div>
-                  <div className="text-[10px] text-[#ff8fa3]">
-                    {onlineOrders.length > 0
-                      ? `${onlineOrders.length} online order${onlineOrders.length !== 1 ? 's' : ''} — all fulfilled or closed`
-                      : 'No pending e-commerce shipments awaiting dispatch'}
-                  </div>
-                </>
-              )}
+                  <span>{onlineOrders.length} total web order{onlineOrders.length !== 1 ? 's' : ''}</span>
+                </span>
+
+                {onOpenOnlineOrders && (
+                  <button
+                    type="button"
+                    onClick={onOpenOnlineOrders}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#a4133c] hover:bg-[#c9184a] text-[#fff0f3] text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                    <span>Manage Online Orders</span>
+                  </button>
+                )}
+              </div>
             </div>
+          </div>
+
+          {/* Credit / Udhar Receivables Card */}
+          <div className="bg-[#1d0b11] border border-[#4a1829] rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <HandCoins className="w-4 h-4 text-amber-300" />
+                <h3 className="font-serif text-base font-bold text-white tracking-wide">
+                  Credit / Udhar Receivables
+                </h3>
+              </div>
+              <span className="text-[11px] font-mono font-bold text-amber-300">
+                {formatMoney(totalUdharReceivable, settings.currencySymbol)}
+              </span>
+            </div>
+
+            {creditCustomers.length === 0 ? (
+              <div className="p-3 rounded-xl bg-[#16070c] border border-[#3a1220] text-center text-xs text-emerald-300/80">
+                All customer credit balances are settled (Rs. 0 due).
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-60 overflow-y-auto custom-scroll pr-1">
+                {creditCustomers.map((c) => {
+                  const bal = Number(c.creditBalance) || 0;
+                  const val = creditPayInputs[c.id] ?? String(bal);
+                  return (
+                    <div
+                      key={c.id}
+                      className="p-2.5 rounded-xl bg-[#16070c] border border-amber-500/30 space-y-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#fff0f3] truncate">{c.name}</div>
+                          <div className="text-[10px] font-mono text-[#ff8fa3]">{c.phone}</div>
+                        </div>
+                        <div className="text-right font-mono font-bold text-amber-300 shrink-0">
+                          {formatMoney(bal, settings.currencySymbol)}
+                        </div>
+                      </div>
+                      {onSettleCustomerCredit && (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="1"
+                            max={bal}
+                            step="any"
+                            value={val}
+                            onChange={(e) =>
+                              setCreditPayInputs((prev) => ({ ...prev, [c.id]: e.target.value }))
+                            }
+                            className="flex-1 bg-[#13060a] border border-[#4a1829] rounded-lg px-2 py-1 font-mono text-xs text-[#fff0f3] outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={settlingCustomerId === c.id}
+                            onClick={async () => {
+                              const amt = Number(val) || 0;
+                              if (amt <= 0) return;
+                              setSettlingCustomerId(c.id);
+                              try {
+                                await onSettleCustomerCredit(c.id, amt);
+                                setCreditPayInputs((prev) => {
+                                  const next = { ...prev };
+                                  delete next[c.id];
+                                  return next;
+                                });
+                              } finally {
+                                setSettlingCustomerId(null);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            {settlingCustomerId === c.id ? 'Saving...' : 'Receive'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
         </div>

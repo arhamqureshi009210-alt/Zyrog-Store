@@ -948,14 +948,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           {Math.round((bkp.sizeBytes / 1024) * 10) / 10} KB
                         </td>
                         <td className="py-3 px-3 text-right whitespace-nowrap space-x-2">
-                          <a
-                            href={`/api/backup/download/${bkp.id}`}
-                            download={bkp.filename}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await backupApi.download(bkp.id, bkp.filename);
+                              } catch (err: any) {
+                                toastService.error('Download Failed', err?.message || 'Unable to download backup.');
+                              }
+                            }}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#222230] hover:bg-[#2C2C3E] text-[#ff8fa3] text-xs transition-colors cursor-pointer"
                           >
                             <Download className="w-3.5 h-3.5" />
                             <span>Download</span>
-                          </a>
+                          </button>
                           {confirmDeleteBackupId === bkp.id ? (
                             <span className="inline-flex items-center gap-1">
                               <button
