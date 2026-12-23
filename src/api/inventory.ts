@@ -32,7 +32,7 @@ export const inventoryApi = {
   },
 
   updateLiquidSettings: async (
-    patch: Partial<Pick<LiquidStockState, 'name' | 'minStockAlertMl' | 'costPerMl'>>
+    patch: Partial<Pick<LiquidStockState, 'name' | 'minStockAlertMl' | 'costPerMl' | 'pricePerMl'>>
   ): Promise<LiquidStockState> => {
     return apiClient<LiquidStockState>('/inventory/liquid-settings', {
       method: 'PATCH',

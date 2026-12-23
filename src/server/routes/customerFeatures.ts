@@ -64,7 +64,7 @@ discountsRouter.post('/validate', publicDiscountLimiter, async (req: Request, re
       return res.status(400).json({ success: false, message: 'Invalid order subtotal.' });
     }
 
-    const allCodes = (await prisma.discountCode.findMany()) || [];
+    const allCodes = (await prisma.discountCode.findMany({ where: { isActive: true } })) || [];
     const matched = allCodes.find(
       (d: any) => String(d.code || '').toUpperCase().trim() === rawCode
     );
@@ -299,7 +299,11 @@ reviewsRouter.get('/product/:productId', async (req: Request, res: Response) => 
       return res.status(400).json({ success: false, message: 'Invalid product identifier.' });
     }
 
-    const allReviews = (await prisma.review.findMany({ orderBy: { createdAt: 'desc' } })) || [];
+    const allReviews =
+      (await prisma.review.findMany({
+        where: { status: 'approved' },
+        orderBy: { createdAt: 'desc' },
+      })) || [];
     const approved = allReviews
       .filter((r: any) => r.productId === productId && r.status === 'approved')
       .map((r: any) => ({

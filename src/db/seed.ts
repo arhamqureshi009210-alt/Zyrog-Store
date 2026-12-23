@@ -14,9 +14,14 @@ import {
 import { isFirestoreConfigured } from '../server/firebase';
 
 let seedRunPromise: Promise<void> | null = null;
+let lastSeedAttemptAuthenticated = false;
 
-export async function seedDatabaseIfEmpty() {
-  if (seedRunPromise) return seedRunPromise;
+export async function seedDatabaseIfEmpty(forceRetry = false) {
+  if (seedRunPromise && (!forceRetry || lastSeedAttemptAuthenticated)) {
+    return seedRunPromise;
+  }
+  const { getActiveFirebaseToken, isAdminSdkActive } = await import('../server/firebase');
+  lastSeedAttemptAuthenticated = Boolean(isAdminSdkActive || getActiveFirebaseToken());
   seedRunPromise = runSeedInternal();
   return seedRunPromise;
 }

@@ -11,8 +11,6 @@ import {
   CheckCircle2,
   ArrowLeft,
   ArrowRight,
-  LogIn,
-  UserPlus,
   ShieldCheck,
 } from 'lucide-react';
 import { authApi, AuthUser } from '../api/auth';
@@ -32,7 +30,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
   onBackToStore,
 }) => {
   const isSetupMode = needsInitialSetup;
-  const [authMode, setAuthMode] = useState<'signin' | 'register'>('signin');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -141,23 +138,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
         if (!formData.email.trim()) throw new Error('Username or email is required.');
         if (!formData.password) throw new Error('Password is required.');
 
-        if (authMode === 'register') {
-          if (!formData.fullName.trim()) throw new Error('Full Name is required.');
-          if (!formData.email.trim() || !formData.email.includes('@')) {
-            throw new Error('A valid email address is required.');
-          }
-          if (formData.password.length < 8) {
-            throw new Error('Password must be at least 8 characters long.');
-          }
-          const res = await authApi.registerCustomer({
-            fullName: formData.fullName.trim(),
-            email: formData.email.trim(),
-            password: formData.password,
-          });
-          onLoginSuccess(res.user);
-          return;
-        }
-
         const res = await authApi.login({
           email: formData.email.trim(),
           password: formData.password,
@@ -209,8 +189,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 ? 'Set New Password'
                 : isSetupMode
                 ? 'Initial Setup'
-                : authMode === 'register'
-                ? 'Create Account'
                 : 'Sign In'}
             </h1>
             {onBackToStore && (
@@ -229,47 +207,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
               ? 'Please choose a strong password before continuing.'
               : isSetupMode
               ? 'Create the initial system administrator account.'
-              : authMode === 'register'
-              ? 'Create a customer account to track orders.'
               : 'Enter your authorized username and password to continue.'}
           </p>
         </div>
-
-        {!isSetupMode && !isForcingPasswordChange && (
-          <div className="grid grid-cols-2 gap-1 p-1 bg-[#13060a] border border-[#ffccd5]/12 mb-5">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('signin');
-                setErrorMessage(null);
-              }}
-              className={`py-2 text-xs font-semibold uppercase tracking-[0.14em] transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 ${
-                authMode === 'signin'
-                  ? 'bg-[#800f2f] text-[#fff0f3]'
-                  : 'text-[#e0a8b4] hover:text-white'
-              }`}
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Sign In</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('register');
-                setFormData({ fullName: '', email: '', password: '', confirmPassword: '' });
-                setErrorMessage(null);
-              }}
-              className={`py-2 text-xs font-semibold uppercase tracking-[0.14em] transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 ${
-                authMode === 'register'
-                  ? 'bg-[#800f2f] text-[#fff0f3]'
-                  : 'text-[#e0a8b4] hover:text-white'
-              }`}
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Register</span>
-            </button>
-          </div>
-        )}
 
         {errorMessage && (
           <div className="mb-5 p-3.5 bg-[#3d0a1a] border border-[#ff4d6d]/50 text-[#ffccd5] text-xs flex items-start gap-2.5">
@@ -357,7 +297,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         ) : (
           <>
             <form onSubmit={handleSubmit} className="space-y-4">
-              {(isSetupMode || authMode === 'register') && (
+              {isSetupMode && (
                 <div>
                   <label className="block text-[11px] font-mono uppercase tracking-wider text-[#ffb3c1] mb-1.5">
                     Full Name
@@ -378,7 +318,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
               <div>
                 <label className="block text-[11px] font-mono uppercase tracking-wider text-[#ffb3c1] mb-1.5">
-                  {authMode === 'register' ? 'Email Address' : 'Username or Email'}
+                  Username or Email
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-[#ff8fa3] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -386,7 +326,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     type="text"
                     required
                     autoComplete="username"
-                    placeholder={authMode === 'register' ? 'you@example.com' : 'Enter username'}
+                    placeholder="Enter username or email"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     className="w-full bg-[#13060a] border border-[#ffccd5]/20 focus:border-[#ff8fa3] pl-10 pr-4 py-2.5 text-sm text-white placeholder-[#e0a8b4]/45 focus:outline-none"
@@ -403,7 +343,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
-                    autoComplete={isSetupMode || authMode === 'register' ? 'new-password' : 'current-password'}
+                    autoComplete={isSetupMode ? 'new-password' : 'current-password'}
                     placeholder="Enter password"
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
@@ -461,7 +401,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 ) : (
                   <>
                     <Lock className="w-4 h-4" />
-                    <span>{authMode === 'register' ? 'Create Account' : 'Sign In'}</span>
+                    <span>Sign In</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}

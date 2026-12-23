@@ -29,6 +29,7 @@ import { customerFeaturesApi } from '../../api/customerFeatures';
 import { AuthUser } from '../../api/auth';
 import { buildWhatsAppOrderUrl } from '../../utils/whatsapp';
 import { ProductVisual } from './ProductVisual';
+import { EasyPaisaQrCard } from '../EasyPaisaQrCard';
 
 interface StoreCartPageProps {
   items: StoreCartItem[];
@@ -392,12 +393,17 @@ export const StoreCheckoutView: React.FC<StoreCheckoutViewProps> = ({
             )}
           </div>
 
-          {confirmedOrder.paymentMethod === 'BANK_TRANSFER' && config.bankTransferDetails && (
-            <div className="rounded-xl p-4 bg-[#E8F1EF] text-sm">
-              <p className="text-xs font-mono uppercase tracking-wider text-[#062B2F] font-semibold mb-1">
-                Bank Transfer Instructions
-              </p>
-              <p className="whitespace-pre-line">{config.bankTransferDetails}</p>
+          {confirmedOrder.paymentMethod === 'BANK_TRANSFER' && (
+            <div className="space-y-3">
+              <EasyPaisaQrCard variant="store" />
+              {config.bankTransferDetails && (
+                <div className="rounded-xl p-4 bg-[#E8F1EF] text-sm">
+                  <p className="text-xs font-mono uppercase tracking-wider text-[#062B2F] font-semibold mb-1">
+                    Bank Transfer Instructions
+                  </p>
+                  <p className="whitespace-pre-line">{config.bankTransferDetails}</p>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -698,15 +704,20 @@ export const StoreCheckoutView: React.FC<StoreCheckoutViewProps> = ({
                 >
                   <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider">
                     <Building2 className={`w-4 h-4 ${form.paymentMethod === 'BANK_TRANSFER' ? 'text-[#F2A63B]' : 'text-[#062B2F]'}`} />
-                    <span>Bank Transfer</span>
+                    <span>QR / Bank Transfer</span>
                   </div>
-                  <p className="text-xs opacity-85 mt-1">Direct account transfer.</p>
+                  <p className="text-xs opacity-85 mt-1">Easypaisa, Raast QR or bank transfer.</p>
                 </button>
               )}
             </div>
-            {form.paymentMethod === 'BANK_TRANSFER' && config.bankTransferDetails && (
-              <div className="rounded-xl p-4 text-xs bg-white border border-[#062B2F]/12 whitespace-pre-line">
-                {config.bankTransferDetails}
+            {form.paymentMethod === 'BANK_TRANSFER' && (
+              <div className="space-y-3">
+                <EasyPaisaQrCard variant="store" />
+                {config.bankTransferDetails && (
+                  <div className="rounded-xl p-4 text-xs bg-white border border-[#062B2F]/12 whitespace-pre-line">
+                    {config.bankTransferDetails}
+                  </div>
+                )}
               </div>
             )}
           </div>

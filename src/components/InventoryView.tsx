@@ -11,7 +11,8 @@ import {
   FlaskConical,
   Trash2,
   Save,
-  ShieldCheck
+  ShieldCheck,
+  Edit3
 } from 'lucide-react';
 import { 
   Fragrance, 
@@ -42,9 +43,21 @@ interface InventoryViewProps {
     notes?: string;
   }) => void;
   onUpdateLiquidSettings?: (
-    patch: Partial<Pick<LiquidStockState, 'name' | 'minStockAlertMl' | 'costPerMl'>>
+    patch: Partial<Pick<LiquidStockState, 'name' | 'minStockAlertMl' | 'costPerMl' | 'pricePerMl'>>
   ) => Promise<void>;
   onUpdateMixFormulas?: (formulas: MlMixFormula[]) => Promise<void>;
+  onUpdateBottle?: (
+    id: string,
+    updates: Partial<{
+      name: string;
+      sizeMl: number;
+      cost: number;
+      price: number;
+      minStockAlertPieces: number;
+      description: string;
+      isActive: boolean;
+    }>
+  ) => Promise<void>;
   onOpenNewBottleModal: () => void;
   isAdmin?: boolean;
   pendingReorderTarget?: { itemType: 'fragrance' | 'bottle' | 'liquid'; itemId: string } | null;
@@ -62,6 +75,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   onRecordMovement,
   onUpdateLiquidSettings,
   onUpdateMixFormulas,
+  onUpdateBottle,
   onOpenNewBottleModal,
   isAdmin = false,
   pendingReorderTarget = null,
@@ -74,6 +88,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [liqName, setLiqName] = useState(liquidStock.name);
   const [liqMinAlert, setLiqMinAlert] = useState(String(liquidStock.minStockAlertMl));
   const [liqCostPerMl, setLiqCostPerMl] = useState(String(liquidStock.costPerMl ?? 1.5));
+  const [liqPricePerMl, setLiqPricePerMl] = useState(String(liquidStock.pricePerMl ?? 5));
   const [savingLiqSettings, setSavingLiqSettings] = useState(false);
 
   const [editableFormulas, setEditableFormulas] = useState<MlMixFormula[]>(mixFormulas);
@@ -86,6 +101,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setLiqName(liquidStock.name);
     setLiqMinAlert(String(liquidStock.minStockAlertMl));
     setLiqCostPerMl(String(liquidStock.costPerMl ?? 1.5));
+    setLiqPricePerMl(String(liquidStock.pricePerMl ?? 5));
   }, [liquidStock]);
 
   useEffect(() => {
@@ -100,6 +116,52 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [adjType, setAdjType] = useState<InventoryMovementType>('Stock In');
   const [adjQty, setAdjQty] = useState<string>('500');
   const [adjNotes, setAdjNotes] = useState<string>('Supplier batch receipt');
+
+  // Edit Bottle SKU Modal
+  const [editingBottle, setEditingBottle] = useState<Bottle | null>(null);
+  const [bottleForm, setBottleForm] = useState({
+    name: '',
+    sizeMl: '50',
+    cost: '0',
+    price: '0',
+    minStockAlertPieces: '10',
+    description: '',
+    isActive: true,
+  });
+  const [savingBottle, setSavingBottle] = useState(false);
+
+  const openEditBottle = (b: Bottle) => {
+    setEditingBottle(b);
+    setBottleForm({
+      name: b.name,
+      sizeMl: String(b.sizeMl),
+      cost: String(b.cost ?? 0),
+      price: String(b.price ?? 0),
+      minStockAlertPieces: String(b.minStockAlertPieces ?? 10),
+      description: b.description || '',
+      isActive: b.isActive !== false,
+    });
+  };
+
+  const handleSaveBottleEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBottle || !onUpdateBottle) return;
+    setSavingBottle(true);
+    try {
+      await onUpdateBottle(editingBottle.id, {
+        name: bottleForm.name.trim(),
+        sizeMl: Math.max(1, Math.round(Number(bottleForm.sizeMl) || editingBottle.sizeMl)),
+        cost: Math.max(0, Number(bottleForm.cost) || 0),
+        price: Math.max(0, Number(bottleForm.price) || 0),
+        minStockAlertPieces: Math.max(0, Math.round(Number(bottleForm.minStockAlertPieces) || 0)),
+        description: bottleForm.description.trim(),
+        isActive: bottleForm.isActive,
+      });
+      setEditingBottle(null);
+    } finally {
+      setSavingBottle(false);
+    }
+  };
 
   useEffect(() => {
     if (!pendingReorderTarget) return;
@@ -170,6 +232,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         name: liqName.trim() || liquidStock.name,
         minStockAlertMl: Math.max(0, Number(liqMinAlert) || 0),
         costPerMl: Math.max(0, Number(liqCostPerMl) || 0),
+        pricePerMl: Math.max(0, Number(liqPricePerMl) || 0),
       });
     } finally {
       setSavingLiqSettings(false);
@@ -443,7 +506,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     className="w-full bg-[#13060a] border border-[#4a1829] rounded-xl px-3 py-2 text-[#fff0f3] outline-none"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="text-[#ffb3c1] block mb-1">Min Alert (ML)</label>
                     <input
@@ -465,6 +528,20 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       className="w-full bg-[#13060a] border border-[#4a1829] rounded-xl px-3 py-2 font-mono text-[#fff0f3] outline-none"
                     />
                   </div>
+                  <div>
+                    <label className="text-[#ffb3c1] block mb-1">POS Price / ML ({settings.currencySymbol})</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={liqPricePerMl}
+                      onChange={(e) => setLiqPricePerMl(e.target.value)}
+                      className="w-full bg-[#13060a] border border-[#ff8fa3]/50 rounded-xl px-3 py-2 font-mono text-[#ffccd5] font-bold outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="text-[11px] font-mono text-[#ffb3c1]/85 bg-[#13060a] border border-[#3a1220] rounded-xl px-3 py-2">
+                  POS adds <strong>Oil (ML × Fragrance Rate)</strong> + <strong>Liquid (ML × {formatMoney(Number(liqPricePerMl) || 0, settings.currencySymbol)})</strong> automatically on bottled sales.
                 </div>
                 <button
                   type="submit"
@@ -566,7 +643,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           />
                         </td>
                         <td className="py-2.5 text-right font-mono text-[#ffccd5]">
-                          {totalMix} ML <span className="text-[10px] text-[#ff8fa3]">({oilPct}% oil)</span>
+                          <div>
+                            {totalMix} ML <span className="text-[10px] text-[#ff8fa3]">({oilPct}% oil)</span>
+                          </div>
+                          <div className="text-[10px] text-emerald-300">
+                            Liquid +{formatMoney(formula.liquidMl * (Number(liqPricePerMl) || 0), settings.currencySymbol)}
+                          </div>
                         </td>
                         {isAdmin && (
                           <td className="py-2.5 text-right">
@@ -722,19 +804,31 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       </td>
                       {isAdmin && (
                         <td className="py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAdjustItem({ itemType: 'bottle', item: b });
-                              setAdjType('Stock In');
-                              setAdjQty('25');
-                              setAdjNotes('Supplier batch receipt');
-                            }}
-                            className="px-3 py-1 rounded-lg bg-[#3a1220] hover:bg-[#4a1829] text-[#ffccd5] font-medium text-xs transition-colors inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <ArrowUpRight className="w-3.5 h-3.5 text-[#ff8fa3]" />
-                            <span>Stock In / Adjust</span>
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            {onUpdateBottle && (
+                              <button
+                                type="button"
+                                onClick={() => openEditBottle(b)}
+                                className="px-2.5 py-1 rounded-lg bg-[#260d16] hover:bg-[#3a1220] border border-[#4a1829] text-[#ffccd5] font-medium text-xs transition-colors inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5 text-[#ff8fa3]" />
+                                <span>Edit</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAdjustItem({ itemType: 'bottle', item: b });
+                                setAdjType('Stock In');
+                                setAdjQty('25');
+                                setAdjNotes('Supplier batch receipt');
+                              }}
+                              className="px-3 py-1 rounded-lg bg-[#3a1220] hover:bg-[#4a1829] text-[#ffccd5] font-medium text-xs transition-colors inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <ArrowUpRight className="w-3.5 h-3.5 text-[#ff8fa3]" />
+                              <span>Stock In / Adjust</span>
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -912,6 +1006,136 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Save Movement</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* POPUP: Edit Bottle SKU Modal */}
+      {editingBottle && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm">
+          <div className="bg-[#1d0b11] border border-[#c9184a]/45 rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="p-4 sm:p-5 border-b border-[#3a1220] flex items-center justify-between bg-[#19080e] shrink-0">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#ff8fa3]">
+                  Edit Bottle Details
+                </span>
+                <h3 className="font-serif text-lg font-bold text-[#fff0f3] mt-0.5">
+                  {editingBottle.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingBottle(null)}
+                aria-label="Close modal"
+                className="p-1.5 rounded-lg bg-[#260d16] hover:bg-[#35111e] text-[#ffb3c1] hover:text-[#fff0f3] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveBottleEdit} className="flex-1 min-h-0 overflow-y-auto custom-scroll p-4 sm:p-5 space-y-3.5 text-xs">
+              <label className="block space-y-1">
+                <span className="text-[#ffccd5] font-medium">Bottle Name *</span>
+                <input
+                  type="text"
+                  required
+                  value={bottleForm.name}
+                  onChange={(e) => setBottleForm({ ...bottleForm, name: e.target.value })}
+                  className="w-full bg-[#13060a] border border-[#4a1829] focus:border-[#ff8fa3] text-[#fff0f3] rounded-xl px-3 py-2 outline-none"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="text-[#ffccd5] font-medium">Size (ML) *</span>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={bottleForm.sizeMl}
+                    onChange={(e) => setBottleForm({ ...bottleForm, sizeMl: e.target.value })}
+                    className="w-full bg-[#13060a] border border-[#4a1829] focus:border-[#ff8fa3] font-mono text-[#fff0f3] rounded-xl px-3 py-2 outline-none"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[#ffccd5] font-medium">Min Stock Alert (pcs)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={bottleForm.minStockAlertPieces}
+                    onChange={(e) => setBottleForm({ ...bottleForm, minStockAlertPieces: e.target.value })}
+                    className="w-full bg-[#13060a] border border-[#4a1829] focus:border-[#ff8fa3] font-mono text-[#fff0f3] rounded-xl px-3 py-2 outline-none"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="text-[#ffccd5] font-medium">Bottle Cost ({settings.currencySymbol})</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    required
+                    value={bottleForm.cost}
+                    onChange={(e) => setBottleForm({ ...bottleForm, cost: e.target.value })}
+                    className="w-full bg-[#13060a] border border-[#4a1829] focus:border-[#ff8fa3] font-mono text-[#fff0f3] rounded-xl px-3 py-2 outline-none"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[#ffccd5] font-medium">Bottle Price ({settings.currencySymbol}) *</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    required
+                    value={bottleForm.price}
+                    onChange={(e) => setBottleForm({ ...bottleForm, price: e.target.value })}
+                    className="w-full bg-[#13060a] border border-[#4a1829] focus:border-[#ff8fa3] font-mono font-bold text-[#fff0f3] rounded-xl px-3 py-2 outline-none"
+                  />
+                </label>
+              </div>
+
+              <label className="block space-y-1">
+                <span className="text-[#ffccd5] font-medium">Description</span>
+                <input
+                  type="text"
+                  value={bottleForm.description}
+                  onChange={(e) => setBottleForm({ ...bottleForm, description: e.target.value })}
+                  className="w-full bg-[#13060a] border border-[#4a1829] text-[#fff0f3] rounded-xl px-3 py-2 outline-none"
+                />
+              </label>
+
+              <label className="flex items-center gap-2 text-[#ffccd5] pt-1">
+                <input
+                  type="checkbox"
+                  checked={bottleForm.isActive}
+                  onChange={(e) => setBottleForm({ ...bottleForm, isActive: e.target.checked })}
+                  className="accent-[#ff8fa3]"
+                />
+                <span>Active in POS Register</span>
+              </label>
+
+              <div className="pt-3 border-t border-[#3a1220] flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setEditingBottle(null)}
+                  className="px-4 py-2 rounded-xl bg-[#260d16] hover:bg-[#35111e] border border-[#4a1829] text-[#ffccd5] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Cancel</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingBottle}
+                  className="px-5 py-2 rounded-xl bg-[#a4133c] hover:bg-[#c9184a] disabled:opacity-50 text-[#fff0f3] font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{savingBottle ? 'Saving...' : 'Save Bottle'}</span>
                 </button>
               </div>
             </form>

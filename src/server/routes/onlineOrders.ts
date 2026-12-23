@@ -327,7 +327,7 @@ onlineOrdersRouter.post(
       let discountAmount = 0;
       let appliedDiscountRecord: any = null;
       if (rawDiscountCode) {
-        const allDiscounts = (await prisma.discountCode.findMany()) || [];
+        const allDiscounts = (await prisma.discountCode.findMany({ where: { isActive: true } })) || [];
         const matchedCode = allDiscounts.find(
           (d: any) => String(d.code || '').toUpperCase().trim() === rawDiscountCode
         );

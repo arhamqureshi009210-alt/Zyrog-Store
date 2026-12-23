@@ -532,16 +532,19 @@ export const WebsiteEditorView: React.FC<WebsiteEditorViewProps> = ({
             </div>
 
             <label className="block space-y-1 text-xs">
-              <span className="text-slate-400">Bank Transfer Instructions</span>
+              <span className="text-slate-400">Bank Transfer / EasyPaisa Instructions</span>
               <textarea
                 rows={2}
                 value={config.bankTransferDetails}
                 onChange={(e) => setConfig({ ...config, bankTransferDetails: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg bg-[#090A11] border border-slate-700 text-white resize-none"
               />
+              <span className="block text-[11px] font-mono text-emerald-400/90">
+                Active Storefront QR: ZYROG STORE · EasyPaisa Merchant Till # 991895183
+              </span>
             </label>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <label className="block space-y-1">
                 <span className="text-slate-400">Boutique Phone</span>
                 <input
@@ -560,7 +563,16 @@ export const WebsiteEditorView: React.FC<WebsiteEditorViewProps> = ({
               </label>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <label className="block space-y-1">
+                <span className="text-slate-400">Instagram Handle</span>
+                <input
+                  value={config.instagramHandle || ''}
+                  onChange={(e) => setConfig({ ...config, instagramHandle: e.target.value })}
+                  placeholder="@zyrog.fragrance"
+                  className="w-full px-3 py-2 rounded-lg bg-[#090A11] border border-slate-700 text-white"
+                />
+              </label>
               <label className="block space-y-1">
                 <span className="text-slate-400">Boutique Hours</span>
                 <input
@@ -582,7 +594,7 @@ export const WebsiteEditorView: React.FC<WebsiteEditorViewProps> = ({
             </div>
 
             <label className="block space-y-1 text-xs">
-              <span className="text-slate-400">Boutique Address</span>
+              <span className="text-slate-400">Boutique Address / Location</span>
               <input
                 value={config.contactAddress}
                 onChange={(e) => setConfig({ ...config, contactAddress: e.target.value })}

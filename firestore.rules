@@ -9,6 +9,14 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'arhamqureshi009210@gmail.com';
+    }
+
     function userDoc() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid));
     }
@@ -20,12 +28,13 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return hasActiveProfile() && userDoc().data.role == 'ADMIN';
+      return isBootstrappedAdmin()
+        || (hasActiveProfile() && userDoc().data.role == 'ADMIN');
     }
 
     function isStaffOrAdmin() {
-      return hasActiveProfile()
-        && (userDoc().data.role == 'ADMIN' || userDoc().data.role == 'STAFF');
+      return isAdmin()
+        || (hasActiveProfile() && userDoc().data.role == 'STAFF');
     }
 
     function isOwner(userId) {
@@ -40,44 +49,71 @@ service cloud.firestore {
     // Public Luxury Storefront (Read-only public, Admin-only writes)
     // ------------------------------------------------------------------
     match /storefrontProducts/{productId} {
-      allow read: if true;
+      allow list: if true;
+      allow get: if isValidId(productId);
       allow create, update: if isAdmin()
+        && isValidId(productId)
         && validText(request.resource.data.get('name', ''), 120)
         && validText(request.resource.data.get('slug', ''), 120)
         && validText(request.resource.data.get('description', ''), 2000)
         && request.resource.data.get('sizes', []).size() <= 10;
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() && isValidId(productId);
     }
 
     match /mlSizes/{sizeId} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow list: if true;
+      allow get: if isValidId(sizeId);
+      allow create, update: if isAdmin()
+        && isValidId(sizeId)
+        && validText(request.resource.data.get('label', ''), 40);
+      allow delete: if isAdmin() && isValidId(sizeId);
     }
 
     match /settings/{settingId} {
       // Only website_config is public; internal POS business settings stay Staff/Admin
-      allow read: if settingId == 'website_config' || isStaffOrAdmin();
-      allow write: if isAdmin();
+      allow list: if isStaffOrAdmin();
+      allow get: if isValidId(settingId) && (settingId == 'website_config' || settingId == 'official_storefront_seeded' || isStaffOrAdmin());
+      allow create, update: if isAdmin()
+        && isValidId(settingId)
+        && validText(request.resource.data.get('value', ''), 1000000);
+      allow delete: if isAdmin() && isValidId(settingId);
     }
 
     // ------------------------------------------------------------------
     // Internal POS Catalog & Inventory (NEVER expose costPerMl publicly)
     // ------------------------------------------------------------------
     match /fragrances/{fragranceId} {
-      allow read: if isStaffOrAdmin();
-      allow create, update: if isAdmin()
+      allow list: if isStaffOrAdmin();
+      allow get: if isStaffOrAdmin() && isValidId(fragranceId);
+      allow create: if isAdmin()
+        && isValidId(fragranceId)
         && validText(request.resource.data.get('name', ''), 120);
-      allow delete: if isAdmin();
+      allow update: if isValidId(fragranceId)
+        && (
+          (isAdmin() && validText(request.resource.data.get('name', ''), 120))
+          || (isStaffOrAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockMl', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(fragranceId);
     }
 
     match /bottles/{bottleId} {
-      allow read: if isStaffOrAdmin();
-      allow create, update, delete: if isAdmin();
+      allow list: if isStaffOrAdmin();
+      allow get: if isStaffOrAdmin() && isValidId(bottleId);
+      allow create: if isAdmin()
+        && isValidId(bottleId)
+        && validText(request.resource.data.get('name', ''), 120);
+      allow update: if isValidId(bottleId)
+        && (
+          (isAdmin() && validText(request.resource.data.get('name', ''), 120))
+          || (isStaffOrAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockPieces', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(bottleId);
     }
 
     match /inventoryTransactions/{txId} {
-      allow read: if isStaffOrAdmin();
-      allow create: if isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow get: if isStaffOrAdmin() && isValidId(txId);
+      allow create: if isStaffOrAdmin() && isValidId(txId);
       allow update, delete: if false; // Immutable audit ledger
     }
 
@@ -85,82 +121,166 @@ service cloud.firestore {
     // Customer PII & Sales (Strictly Staff / Admin)
     // ------------------------------------------------------------------
     match /customers/{customerId} {
-      allow read, create, update: if isStaffOrAdmin()
+      allow list: if isStaffOrAdmin();
+      allow get: if isStaffOrAdmin() && isValidId(customerId);
+      allow create, update: if isStaffOrAdmin()
+        && isValidId(customerId)
         && validText(request.resource.data.get('name', ''), 120)
         && validText(request.resource.data.get('phone', ''), 40);
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() && isValidId(customerId);
     }
 
     match /sales/{saleId} {
-      allow read: if isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow get: if isStaffOrAdmin() && isValidId(saleId);
       allow create: if isStaffOrAdmin()
+        && isValidId(saleId)
         && request.resource.data.get('grandTotal', 0) >= 0;
-      allow update, delete: if isAdmin();
+      allow update, delete: if isAdmin() && isValidId(saleId);
     }
 
     match /saleItems/{itemId} {
-      allow read, create: if isStaffOrAdmin();
-      allow update, delete: if isAdmin();
+      allow list: if isStaffOrAdmin();
+      allow get: if isStaffOrAdmin() && isValidId(itemId);
+      allow create: if isStaffOrAdmin() && isValidId(itemId);
+      allow update, delete: if isAdmin() && isValidId(itemId);
+    }
+
+    match /saleClaims/{claimId} {
+      allow list: if isStaffOrAdmin();
+      allow get: if isStaffOrAdmin() && isValidId(claimId);
+      allow create: if isStaffOrAdmin() && isValidId(claimId);
+      allow update, delete: if isAdmin() && isValidId(claimId);
     }
 
     // ------------------------------------------------------------------
-    // Online Orders (Server API handles public creation & stock deduction;
-    // direct Firestore read limited to owner or Staff/Admin)
+    // Online Orders (Server API handles checkout; Staff/Admin & owner read)
     // ------------------------------------------------------------------
     match /onlineOrders/{orderId} {
-      allow read: if isStaffOrAdmin()
+      allow list: if isStaffOrAdmin()
         || (isSignedIn() && resource.data.customerUserId == request.auth.uid);
-      allow create: if isSignedIn()
-        && request.resource.data.customerUserId == request.auth.uid
-        && request.resource.data.status == 'Pending'
+      allow get: if isValidId(orderId)
+        && (isStaffOrAdmin() || (isSignedIn() && resource.data.customerUserId == request.auth.uid));
+      allow create: if isValidId(orderId)
+        && (
+          isStaffOrAdmin()
+          || (
+            isSignedIn()
+            && request.resource.data.customerUserId == request.auth.uid
+            && request.resource.data.status == 'Pending'
+          )
+        )
         && request.resource.data.get('items', []).size() <= 25
         && validText(request.resource.data.get('shippingAddress', ''), 400);
-      allow update: if isStaffOrAdmin()
+      allow update: if isValidId(orderId)
+        && isStaffOrAdmin()
         && request.resource.data.status in [
           'Pending', 'Confirmed', 'Preparing', 'Ready', 'Shipped', 'Delivered', 'Cancelled'
         ];
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() && isValidId(orderId);
     }
 
     // ------------------------------------------------------------------
-    // Admin-Only Financial & Operational Records
+    // Admin-Only Financial, Backup & Operational Records
     // ------------------------------------------------------------------
     match /expenses/{expenseId} {
-      allow read, write: if isAdmin();
+      allow list: if isAdmin();
+      allow get, create, update, delete: if isAdmin() && isValidId(expenseId);
     }
 
     match /purchases/{purchaseId} {
-      allow read, write: if isAdmin();
+      allow list: if isAdmin();
+      allow get, create, update, delete: if isAdmin() && isValidId(purchaseId);
     }
 
     match /suppliers/{supplierId} {
-      allow read, write: if isAdmin();
+      allow list: if isAdmin();
+      allow get, create, update, delete: if isAdmin() && isValidId(supplierId);
+    }
+
+    match /backups/{backupId} {
+      allow list: if isAdmin();
+      allow get, create, update, delete: if isAdmin() && isValidId(backupId);
+    }
+
+    // ------------------------------------------------------------------
+    // Storefront Features (Discounts, Reviews, Waitlist, Alert Acks, Rate Limits)
+    // ------------------------------------------------------------------
+    match /discountCodes/{codeId} {
+      allow list: if isStaffOrAdmin() || resource.data.isActive == true;
+      allow get: if isValidId(codeId) && (isStaffOrAdmin() || resource.data.isActive == true);
+      allow create, update, delete: if isAdmin() && isValidId(codeId);
+    }
+
+    match /reviews/{reviewId} {
+      allow list: if isAdmin() || resource.data.status == 'approved';
+      allow get: if isValidId(reviewId) && (isAdmin() || resource.data.status == 'approved');
+      allow create: if isValidId(reviewId)
+        && (
+          isAdmin()
+          || (
+            isSignedIn()
+            && request.resource.data.status == 'pending'
+            && validText(request.resource.data.get('customerName', ''), 80)
+            && validText(request.resource.data.get('comment', ''), 800)
+          )
+        );
+      allow update, delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    match /restockAlerts/{alertId} {
+      allow list: if isAdmin();
+      allow get, create, update, delete: if isAdmin() && isValidId(alertId);
+    }
+
+    match /stockAlertAcks/{ackId} {
+      allow list: if isStaffOrAdmin();
+      allow get, create, update: if isStaffOrAdmin() && isValidId(ackId);
+      allow delete: if isAdmin() && isValidId(ackId);
+    }
+
+    match /rateLimits/{limitId} {
+      allow list: if isStaffOrAdmin();
+      allow get, create, update, delete: if isStaffOrAdmin() && isValidId(limitId);
     }
 
     // ------------------------------------------------------------------
     // Users & Privilege Escalation Protection
     // ------------------------------------------------------------------
     match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       // Self-registration strictly locks role to CUSTOMER
-      allow create: if isOwner(userId)
-        && request.resource.data.role == 'CUSTOMER'
-        && validText(request.resource.data.get('fullName', ''), 120)
-        && validText(request.resource.data.get('email', ''), 160);
+      allow create: if isValidId(userId)
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && request.resource.data.role == 'CUSTOMER'
+            && validText(request.resource.data.get('fullName', ''), 120)
+            && validText(request.resource.data.get('email', ''), 160)
+          )
+        );
       // Users can update display name only; NEVER their own role or isActive flag
-      allow update: if isAdmin()
-        || (isOwner(userId)
-          && request.resource.data.role == resource.data.role
-          && request.resource.data.isActive == resource.data.isActive);
-      allow delete: if isAdmin();
+      allow update: if isValidId(userId)
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.isActive == resource.data.isActive
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
     }
 
     // ------------------------------------------------------------------
     // Append-Only Audit Logs (Admin read only)
     // ------------------------------------------------------------------
     match /auditLogs/{logId} {
-      allow read: if isAdmin();
-      allow create: if isStaffOrAdmin();
+      allow list: if isAdmin();
+      allow get: if isAdmin() && isValidId(logId);
+      allow create: if isStaffOrAdmin() && isValidId(logId);
       allow update, delete: if false;
     }
 

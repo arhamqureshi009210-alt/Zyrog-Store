@@ -78,7 +78,7 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
         onPointerMove={handlePointerMove}
         onPointerLeave={resetTilt}
         style={{ perspective: 900 }}
-        className="relative w-full aspect-[4/5] rounded-2xl overflow-hidden bg-[#DCE8E5]"
+        className="relative w-full aspect-[4/5] rounded-2xl overflow-hidden bg-[#F5EDE2]"
       >
         <div
           aria-hidden="true"
@@ -107,6 +107,8 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
               product={product}
               priority={priorityImage}
               layoutId={`product-hero-${product.id}`}
+              animateSwing
+              showCapSticker={false}
             />
           </button>
         </motion.div>

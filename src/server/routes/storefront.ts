@@ -8,6 +8,7 @@ import { realtimeHub } from '../realtimeHub';
 
 function setNoCacheHeaders(res: Response) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Surrogate-Control', 'no-store');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
 }
@@ -49,7 +50,7 @@ async function getStoredWebsiteConfig(): Promise<WebsiteConfig> {
 async function getEnrichedProducts(includeUnavailable = false): Promise<StorefrontProduct[]> {
   const [rawProducts, fragrances, seededFlag] = await Promise.all([
     prisma.storefrontProduct.findMany({ orderBy: { sortOrder: 'asc' } }),
-    prisma.fragrance.findMany(),
+    prisma.fragrance.findMany().catch(() => []),
     prisma.setting.findUnique({ where: { key: 'official_storefront_seeded' } }).catch(() => null),
   ]);
 

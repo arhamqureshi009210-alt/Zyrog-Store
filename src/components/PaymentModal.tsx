@@ -21,6 +21,7 @@ import {
 import { formatMoney, roundMoney } from '../utils/money';
 import { toastService } from '../utils/toast';
 import { gmailService } from '../services/gmailService';
+import { EasyPaisaQrCard } from './EasyPaisaQrCard';
 
 interface PaymentModalProps {
   cart: CartLineItem[];
@@ -260,7 +261,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               }`}
             >
               <QrCode className="w-4 h-4 mx-auto mb-1 text-[#ff8fa3]" />
-              <span>Transfer</span>
+              <span>QR / Transfer</span>
             </button>
 
             <button
@@ -481,21 +482,33 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     className="bg-[#240c14] border border-[#4a1829] text-[11px] text-[#fff0f3] rounded-lg px-2 py-1 outline-none cursor-pointer"
                   >
                     <option value="card">Card Terminal</option>
-                    <option value="bank_transfer">Bank Transfer / Raast</option>
+                    <option value="bank_transfer">Easypaisa QR / Bank IBFT</option>
                   </select>
                 </div>
               </div>
+              {splitElecMethod === 'bank_transfer' && <EasyPaisaQrCard variant="pos" />}
             </div>
           )}
 
-          {(method === 'card' || method === 'bank_transfer') && (
+          {method === 'card' && (
             <div className="p-3.5 bg-[#13060a] border border-[#4a1829] rounded-xl text-center space-y-1 text-xs">
               <span className="text-[#ffb3c1] font-semibold block">
-                {method === 'card' ? 'Terminal Card Payment' : 'Instant Bank Transfer / Raast IBFT'}
+                Terminal Card Payment
               </span>
               <p className="text-[11px] text-[#ff8fa3]">
-                Verify receipt of {formatMoney(grandTotal, settings.currencySymbol)} on the payment machine or mobile banking app before finalizing invoice.
+                Verify receipt of {formatMoney(grandTotal, settings.currencySymbol)} on the payment machine before finalizing invoice.
               </p>
+            </div>
+          )}
+
+          {method === 'bank_transfer' && (
+            <div className="space-y-2.5">
+              <EasyPaisaQrCard variant="pos" />
+              <div className="p-3 bg-[#13060a] border border-[#4a1829] rounded-xl text-center space-y-1 text-xs">
+                <p className="text-[11px] text-[#ff8fa3]">
+                  Confirm {formatMoney(grandTotal, settings.currencySymbol)} paid to ZYROG STORE (Till # 991895183) before completing invoice.
+                </p>
+              </div>
             </div>
           )}
 

@@ -168,7 +168,25 @@ export function createFirestoreRepository<T extends { id?: string }>(
         return [enriched as T];
       }
 
-      const snapshot = await db!.collection(collectionName).get();
+      // Push down first simple equality filter to Firestore so rule-restricted lists (e.g. status == 'approved') pass
+      let snapshot: { docs: Array<{ id: string; data(): any }> };
+      const simpleEntry = args.where
+        ? Object.entries(args.where).find(
+            ([k, v]) =>
+              k !== 'OR' &&
+              k !== 'AND' &&
+              v !== undefined &&
+              v !== null &&
+              (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
+          )
+        : undefined;
+
+      if (simpleEntry) {
+        snapshot = await db!.collection(collectionName).where(simpleEntry[0], '==', simpleEntry[1]).get();
+      } else {
+        snapshot = await db!.collection(collectionName).get();
+      }
+
       let list: any[] = snapshot.docs.map((doc) => doc.data());
 
       // In-memory filter with matching rules

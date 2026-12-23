@@ -681,7 +681,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
                           <div className="text-[11px] font-bold mt-0.5 flex justify-between" style={{ color: '#000000' }}>
                             <span>
-                              {item.mlSize} ML @ {formatMoney(item.pricePerMlAtSale, settings.currencySymbol)}/ML
+                              {item.mlSize} ML Perfume —{' '}
+                              {formatMoney(
+                                item.fragrancePrice > 0
+                                  ? item.fragrancePrice
+                                  : Math.max(0, item.unitPrice - item.bottlePriceAtSale),
+                                settings.currencySymbol
+                              )}
                             </span>
                           </div>
 

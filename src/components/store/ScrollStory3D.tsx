@@ -1,15 +1,10 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, Wind, Compass } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowRight, Compass, Volume2, VolumeX } from 'lucide-react';
 import { StorefrontProduct, WebsiteConfig } from '../../types/storefront';
 import { HERO_DEFAULT_SET, resolveProductImageSet } from '../../utils/productAssets';
 import { getEnrichedMeta } from '../../utils/fragranceCopy';
-import { shouldUseStillFallback } from './LazyBottle3D';
+import { ScrollStoryCanvas } from './ScrollStoryCanvas';
 import { LineRevealHeading } from './StoreMotion';
-import { ProductVisual } from './ProductVisual';
-
-const ScrollStoryCanvasLazy = lazy(() =>
-  import('./ScrollStoryCanvas').then((m) => ({ default: m.ScrollStoryCanvas }))
-);
 
 interface ScrollStory3DProps {
   config: WebsiteConfig;
@@ -103,8 +98,13 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [selectedProductId, setSelectedProductId] = useState<string>('');
-  const [sprayNonce, setSprayNonce] = useState(0);
-  const [stillFallback, setStillFallback] = useState<boolean>(() => shouldUseStillFallback());
+  const [soundMode, setSoundMode] = useState<'auto' | 'on' | 'off'>('auto');
+  const [soundAudible, setSoundAudible] = useState(false);
+  const [stillFallback, setStillFallback] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      : false
+  );
   const [webglFailed, setWebglFailed] = useState(false);
 
   const storyProducts = useMemo(() => products.slice(0, 5), [products]);
@@ -151,7 +151,12 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
   );
 
   useEffect(() => {
-    setStillFallback(shouldUseStillFallback());
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!mq) return;
+    setStillFallback(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setStillFallback(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
   useEffect(() => {
@@ -298,31 +303,22 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
           className="pointer-events-none hidden lg:block absolute inset-6 rounded-3xl border border-[#E8F1EF]/8"
         />
 
-        {/* Lazy-loaded Three.js Canvas */}
+        {/* Seamless Looping Ambient Video Background */}
         <div className="absolute inset-0">
-          <Suspense
-            fallback={
-              <div className="w-full h-full flex items-center justify-center bg-[#062B2F]">
-                <div className="w-44 h-56 opacity-80">
-                  <ProductVisual product={activeProduct} priority />
-                </div>
-              </div>
-            }
-          >
-            <ScrollStoryCanvasLazy
-              product={activeProduct}
-              scrollProgress={scrollProgress}
-              sprayNonce={sprayNonce}
-              onWebglFailed={() => setWebglFailed(true)}
-            />
-          </Suspense>
+          <ScrollStoryCanvas
+            product={activeProduct}
+            scrollProgress={scrollProgress}
+            soundMode={soundMode}
+            onAudibleChange={setSoundAudible}
+            onWebglFailed={() => setWebglFailed(true)}
+          />
         </div>
 
         {/* Non-blocking Editorial HUD Overlay */}
         <div className="pointer-events-none relative z-10 h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-8 flex flex-col justify-between">
           {/* Top Bar: Interactive Chapter Pills + Active Price + Skip */}
           <div className="flex items-center justify-between gap-3">
-            <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl bg-[#062B2F]/82 backdrop-blur-md border border-[#E8F1EF]/16 p-1.5">
+            <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl bg-[#062B2F]/92 border border-[#E8F1EF]/16 p-1.5">
               {CHAPTERS.map((c) => {
                 const isActive = c.index === chapterIdx;
                 return (
@@ -346,7 +342,7 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
             <button
               type="button"
               onClick={handleSkipStory}
-              className="pointer-events-auto min-h-[44px] px-4 rounded-xl bg-[#062B2F]/82 backdrop-blur-md border border-[#E8F1EF]/20 hover:border-[#F2A63B] text-xs font-semibold text-[#E8F1EF] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="pointer-events-auto min-h-[44px] px-4 rounded-xl bg-[#062B2F]/92 border border-[#E8F1EF]/20 hover:border-[#F2A63B] text-xs font-semibold text-[#E8F1EF] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <span>Skip story</span>
               <ArrowDown className="w-3.5 h-3.5 text-[#F2A63B]" />
@@ -355,7 +351,7 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
 
           {/* Center-Left Editorial Headline & Chapter Story */}
           <div className="grid grid-cols-1 lg:grid-cols-12 items-end lg:items-center gap-6 my-auto">
-            <div className="lg:col-span-5 space-y-4 pointer-events-auto bg-[#062B2F]/78 backdrop-blur-md sm:bg-[#062B2F]/45 sm:backdrop-blur-md p-5 sm:p-6 rounded-3xl border border-[#E8F1EF]/14">
+            <div className="lg:col-span-5 space-y-4 pointer-events-auto bg-[#062B2F]/90 sm:bg-[#062B2F]/78 p-5 sm:p-6 rounded-3xl border border-[#E8F1EF]/14">
               {chapterIdx === 0 ? (
                 <>
                   <p className="text-xs font-mono uppercase tracking-[0.18em] text-[#F2A63B] font-semibold">
@@ -408,16 +404,6 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
                     ))}
                   </div>
                   <div className="flex flex-wrap items-center gap-3 pt-2">
-                    {chapterIdx === 4 && (
-                      <button
-                        type="button"
-                        onClick={() => setSprayNonce((n) => n + 1)}
-                        className="min-h-[44px] px-5 rounded-xl bg-[#6C5CE7] hover:bg-[#7d6ff0] text-white text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2 transition-colors cursor-pointer"
-                      >
-                        <Wind className="w-4 h-4" />
-                        <span>Spray Mist</span>
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={() => onNavigate(`/product/${activeProduct.slug}`)}
@@ -462,10 +448,31 @@ export const ScrollStory3D: React.FC<ScrollStory3DProps> = ({
               })}
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-2.5 self-start sm:self-auto rounded-xl bg-[#062B2F]/70 px-3 py-1.5 border border-[#E8F1EF]/12">
-              <span className="text-xs font-mono text-[#E8F1EF]/80">
-                Drag bottle to spin · Scroll chapters
-              </span>
+            <div className="pointer-events-auto flex items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                data-hero-sound-toggle
+                onClick={() => setSoundMode(soundAudible ? 'off' : 'on')}
+                aria-label={soundAudible ? 'Mute video sound' : 'Enable video sound'}
+                className="min-h-[38px] px-3 rounded-xl bg-[#062B2F]/90 hover:border-[#F2A63B] border border-[#E8F1EF]/20 text-xs font-mono text-[#E8F1EF] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {soundAudible ? (
+                  <>
+                    <Volume2 className="w-3.5 h-3.5 text-[#F2A63B]" />
+                    <span>Sound on</span>
+                  </>
+                ) : (
+                  <>
+                    <VolumeX className="w-3.5 h-3.5 text-[#F2A63B]" />
+                    <span>Tap for sound</span>
+                  </>
+                )}
+              </button>
+              <div className="rounded-xl bg-[#062B2F]/70 px-3 py-1.5 border border-[#E8F1EF]/12 hidden sm:flex items-center">
+                <span className="text-xs font-mono text-[#E8F1EF]/80">
+                  Scroll to explore chapters
+                </span>
+              </div>
             </div>
           </div>
         </div>

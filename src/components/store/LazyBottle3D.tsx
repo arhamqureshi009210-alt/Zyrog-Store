@@ -64,7 +64,7 @@ export const LazyBottle3D: React.FC<LazyBottle3DProps> = ({
   if (!active3D || fallbackOnly) {
     return (
       <div className={`relative w-full h-full overflow-hidden group ${className}`}>
-        <ProductVisual product={product} priority layoutId={layoutId} />
+        <ProductVisual product={product} priority layoutId={layoutId} animateSwing showCapSticker={false} />
         {!fallbackOnly && (
           <button
             type="button"
@@ -84,7 +84,7 @@ export const LazyBottle3D: React.FC<LazyBottle3DProps> = ({
       <Suspense
         fallback={
           <div className="relative w-full h-full">
-            <ProductVisual product={product} priority layoutId={layoutId} />
+            <ProductVisual product={product} priority layoutId={layoutId} animateSwing showCapSticker={false} />
             <div className="absolute inset-0 flex items-center justify-center bg-[#062B2F]/55">
               <span className="px-4 py-2 rounded-xl bg-[#062B2F] border border-[#E8F1EF]/20 text-[#E8F1EF] text-xs font-medium tracking-wider uppercase">
                 Loading 3D Flacon...

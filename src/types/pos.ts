@@ -82,6 +82,7 @@ export interface LiquidStockState {
   stockMl: number;
   minStockAlertMl: number;
   costPerMl?: number;
+  pricePerMl?: number;
   updatedAt?: string;
 }
 
@@ -98,10 +99,18 @@ export interface CartLineItem {
   mlSize: number;                 // e.g. 50
   
   // Historical snapshot values at the time of putting into cart / sale
-  costPerMlAtSale: number;        // e.g. Rs 12
-  pricePerMlAtSale: number;       // e.g. Rs 20
-  fragrancePrice: number;         // mlSize * pricePerMlAtSale (e.g. 50 * 20 = Rs 1000)
-  fragranceCost: number;          // mlSize * costPerMlAtSale (e.g. 50 * 12 = Rs 600)
+  costPerMlAtSale: number;        // Fragrance oil cost/ML
+  pricePerMlAtSale: number;       // Fragrance oil selling price/ML
+  oilMlUsed?: number;             // e.g. 18 ML oil for 50 ML bottle
+  liquidMlUsed?: number;          // e.g. 32 ML base liquid for 50 ML bottle
+  oilPrice?: number;              // oilMlUsed * pricePerMlAtSale
+  oilCost?: number;               // oilMlUsed * costPerMlAtSale
+  liquidCostPerMlAtSale?: number; // Base liquid cost/ML
+  liquidPricePerMlAtSale?: number;// Base liquid selling price/ML
+  liquidPrice?: number;           // liquidMlUsed * liquidPricePerMlAtSale
+  liquidCost?: number;            // liquidMlUsed * liquidCostPerMlAtSale
+  fragrancePrice: number;         // Combined oilPrice + liquidPrice (or pure oil for refill)
+  fragranceCost: number;          // Combined oilCost + liquidCost
   
   // Bottle option
   withBottle: boolean;

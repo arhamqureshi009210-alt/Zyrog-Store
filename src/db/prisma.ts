@@ -7,9 +7,12 @@ import {
   settingsRepository as localSettingsRepository,
   DatabaseSchema,
 } from './localStore';
-import { isFirestoreConfigured, shutdownClientFirestore } from '../server/firebase';
+import {
+  getActiveFirebaseToken,
+  isAdminSdkActive,
+  isFirestoreConfigured,
+} from '../server/firebase';
 
-let useLocalFallback = !isFirestoreConfigured;
 let connectPromise: Promise<void> | null = null;
 
 async function ensureConnected() {
@@ -33,6 +36,19 @@ function isFirestorePermissionOrConnectionError(err: any): boolean {
   );
 }
 
+/**
+ * Only permit ephemeral local fallback for completely unauthenticated calls
+ * when the Admin SDK is absent (e.g., anonymous rate-limits or public guest ops).
+ * NEVER silently swallow Firestore failures for authenticated Admin/Staff/User requests
+ * or flip a global flag that poisons subsequent requests!
+ */
+function canFallbackUnauthenticated(err: any): boolean {
+  if (!isFirestoreConfigured) return true;
+  if (isAdminSdkActive) return false;
+  if (getActiveFirebaseToken()) return false;
+  return isFirestorePermissionOrConnectionError(err);
+}
+
 function createResilientRepository<T extends { id?: string }>(
   collectionName: keyof DatabaseSchema & string,
   idPrefix: string
@@ -40,22 +56,15 @@ function createResilientRepository<T extends { id?: string }>(
   const remote = createFirestoreRepository<T>(collectionName, idPrefix);
   const local = createModelRepository<T>(collectionName, idPrefix);
 
-  async function withFallback<R>(fn: (repo: typeof remote) => Promise<R>): Promise<R> {
+  async function withCloudPrimary<R>(fn: (repo: typeof remote) => Promise<R>): Promise<R> {
     await ensureConnected();
-    if (useLocalFallback) {
+    if (!isFirestoreConfigured) {
       return fn(local as any);
     }
     try {
       return await fn(remote);
     } catch (err: any) {
-      if (isFirestorePermissionOrConnectionError(err)) {
-        if (!useLocalFallback) {
-          useLocalFallback = true;
-          void shutdownClientFirestore();
-          console.warn(
-            `[Database Fallback]: Firestore unavailable (${err.message}). Using persistent local store (src/db/database.json).`
-          );
-        }
+      if (canFallbackUnauthenticated(err)) {
         return fn(local as any);
       }
       throw err;
@@ -63,26 +72,25 @@ function createResilientRepository<T extends { id?: string }>(
   }
 
   return {
-    findMany: (args?: any) => withFallback((r) => r.findMany(args)),
-    findFirst: (args?: any) => withFallback((r) => r.findFirst(args)),
-    findUnique: (args: any) => withFallback((r) => r.findUnique(args)),
-    create: (args: any) => withFallback((r) => r.create(args)),
-    update: (args: any) => withFallback((r) => r.update(args)),
-    delete: (args: any) => withFallback((r) => r.delete(args)),
-    upsert: (args: any) => withFallback((r) => r.upsert(args)),
-    count: (args?: any) => withFallback((r) => r.count(args)),
+    findMany: (args?: any) => withCloudPrimary((r) => r.findMany(args)),
+    findFirst: (args?: any) => withCloudPrimary((r) => r.findFirst(args)),
+    findUnique: (args: any) => withCloudPrimary((r) => r.findUnique(args)),
+    create: (args: any) => withCloudPrimary((r) => r.create(args)),
+    update: (args: any) => withCloudPrimary((r) => r.update(args)),
+    delete: (args: any) => withCloudPrimary((r) => r.delete(args)),
+    upsert: (args: any) => withCloudPrimary((r) => r.upsert(args)),
+    count: (args?: any) => withCloudPrimary((r) => r.count(args)),
   };
 }
 
 const resilientSettingsRepository = {
   async findUnique(args: { where: { key: string } }) {
     await ensureConnected();
-    if (useLocalFallback) return localSettingsRepository.findUnique(args);
+    if (!isFirestoreConfigured) return localSettingsRepository.findUnique(args);
     try {
       return await firestoreSettingsRepository.findUnique(args);
     } catch (err: any) {
-      if (isFirestorePermissionOrConnectionError(err)) {
-        useLocalFallback = true;
+      if (canFallbackUnauthenticated(err)) {
         return localSettingsRepository.findUnique(args);
       }
       throw err;
@@ -94,12 +102,11 @@ const resilientSettingsRepository = {
     create: { key: string; value: string };
   }) {
     await ensureConnected();
-    if (useLocalFallback) return localSettingsRepository.upsert(args);
+    if (!isFirestoreConfigured) return localSettingsRepository.upsert(args);
     try {
       return await firestoreSettingsRepository.upsert(args);
     } catch (err: any) {
-      if (isFirestorePermissionOrConnectionError(err)) {
-        useLocalFallback = true;
+      if (canFallbackUnauthenticated(err)) {
         return localSettingsRepository.upsert(args);
       }
       throw err;
@@ -108,7 +115,7 @@ const resilientSettingsRepository = {
 };
 
 export function isUsingLocalStore(): boolean {
-  return useLocalFallback;
+  return !isFirestoreConfigured;
 }
 
 export const prisma: any = {
@@ -140,22 +147,13 @@ export const prisma: any = {
     connectPromise = (async () => {
       if (isFirestoreConfigured) {
         try {
-          await createFirestoreRepository('users', 'usr').count();
-          useLocalFallback = false;
-          console.log('[Prisma Layer]: Connected to Firebase Firestore backend.');
+          await createFirestoreRepository('storefrontProducts', 'prod').count();
+          console.log('[Prisma Layer]: Connected to Firebase Cloud Firestore backend.');
         } catch (err: any) {
-          if (isFirestorePermissionOrConnectionError(err)) {
-            useLocalFallback = true;
-            await shutdownClientFirestore();
-            console.warn(
-              `[Prisma Layer]: Firestore returned "${err.message}". Using local persistent JSON store.`
-            );
-          }
+          console.warn(`[Prisma Layer]: Startup Firestore check notice: ${err.message}`);
         }
       } else {
-        useLocalFallback = true;
-        await shutdownClientFirestore();
-        console.warn('[Prisma Layer Notice]: Firestore not configured. Using local persistent JSON store.');
+        console.warn('[Prisma Layer Notice]: Firestore not configured. Using local JSON store.');
       }
     })();
     return connectPromise;

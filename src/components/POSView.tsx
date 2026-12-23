@@ -27,10 +27,11 @@ import {
   Customer, 
   CartLineItem, 
   BusinessSettings,
+  LiquidStockState,
   MlMixFormula
 } from '../types/pos';
-import { DEFAULT_ML_MIX_FORMULAS, resolveMixRatios } from '../data/initialData';
-import { formatMoney, buildCartLineItem, computeCartFinancials } from '../utils/money';
+import { DEFAULT_LIQUID_STOCK, DEFAULT_ML_MIX_FORMULAS, resolveMixRatios } from '../data/initialData';
+import { formatMoney, roundMoney, buildCartLineItem, computeCartFinancials } from '../utils/money';
 import { playBeepScan, playClickTone } from '../utils/audioFeedback';
 import { toastService } from '../utils/toast';
 
@@ -38,6 +39,7 @@ interface POSViewProps {
   fragrances: Fragrance[];
   bottles: Bottle[];
   mlSizes: MlSize[];
+  liquidStock?: LiquidStockState;
   mixFormulas?: MlMixFormula[];
   customers: Customer[];
   selectedCustomer: Customer | null;
@@ -58,6 +60,7 @@ export const POSView: React.FC<POSViewProps> = ({
   fragrances,
   bottles,
   mlSizes,
+  liquidStock = DEFAULT_LIQUID_STOCK,
   mixFormulas = DEFAULT_ML_MIX_FORMULAS,
   customers,
   selectedCustomer,
@@ -141,16 +144,52 @@ export const POSView: React.FC<POSViewProps> = ({
     return compatibleBottles.find((b) => b.id === chosenBottleId) || compatibleBottles[0] || null;
   }, [compatibleBottles, chosenBottleId, withBottle]);
 
+  const liquidPricePerMl = Number(liquidStock?.pricePerMl ?? DEFAULT_LIQUID_STOCK.pricePerMl ?? 5) || 0;
+
+  const cartUsedLiquidMl = useMemo(
+    () =>
+      cart.reduce((sum, item) => {
+        if (item.fragrance.id.startsWith('bottle-')) return sum;
+        const perUnitLiq =
+          item.liquidMlUsed !== undefined
+            ? item.liquidMlUsed
+            : resolveMixRatios(item.mlSize, mixFormulas).liquidMl;
+        return sum + perUnitLiq * item.quantity;
+      }, 0),
+    [cart, mixFormulas]
+  );
+
   // Add configured fragrance to cart
   const handleConfirmAddToCart = () => {
     if (!activeFragrance) return;
 
     const ratios = resolveMixRatios(chosenMl, mixFormulas);
-    const neededOilMl = withBottle ? ratios.oilMl * configQty : chosenMl * configQty;
-    if (activeFragrance.stockMl < neededOilMl) {
+    const neededOilMl = roundMoney(ratios.oilMl * configQty);
+    const neededLiquidMl = roundMoney(ratios.liquidMl * configQty);
+
+    const alreadyInCartOil = cart.reduce((sum, item) => {
+      if (item.fragrance.id !== activeFragrance.id) return sum;
+      const perUnitOil =
+        item.oilMlUsed !== undefined
+          ? item.oilMlUsed
+          : resolveMixRatios(item.mlSize, mixFormulas).oilMl;
+      return sum + perUnitOil * item.quantity;
+    }, 0);
+
+    if (activeFragrance.stockMl < alreadyInCartOil + neededOilMl) {
+      const remainingOil = Math.max(0, roundMoney(activeFragrance.stockMl - alreadyInCartOil));
       toastService.warning(
         'Insufficient Oil Stock',
-        `Only ${activeFragrance.stockMl} ML oil remaining of ${activeFragrance.name} (needs ${neededOilMl} ML oil).`
+        `Only ${remainingOil} ML oil available for ${activeFragrance.name} (needs ${neededOilMl} ML oil).`
+      );
+      return;
+    }
+
+    if (liquidStock.stockMl < cartUsedLiquidMl + neededLiquidMl) {
+      const remainingLiq = Math.max(0, roundMoney(liquidStock.stockMl - cartUsedLiquidMl));
+      toastService.warning(
+        'Insufficient Base Liquid',
+        `Only ${remainingLiq} ML base liquid available in tank (needs ${neededLiquidMl} ML).`
       );
       return;
     }
@@ -169,7 +208,8 @@ export const POSView: React.FC<POSViewProps> = ({
       withBottle,
       selectedBottle,
       configQty,
-      0
+      0,
+      { mixFormulas, liquidStock }
     );
 
     playBeepScan();
@@ -261,6 +301,14 @@ export const POSView: React.FC<POSViewProps> = ({
         (b) => b.isActive && b.sizeMl === chosenSizeMl && b.stockPieces > 0
       ) || null;
       const withBottleOpt = !!compatibleBottle;
+      const neededScanLiquid = resolveMixRatios(chosenSizeMl, mixFormulas).liquidMl;
+      if (liquidStock.stockMl < cartUsedLiquidMl + neededScanLiquid) {
+        toastService.warning(
+          'Insufficient Base Liquid',
+          `Base liquid tank has ${Math.max(0, roundMoney(liquidStock.stockMl - cartUsedLiquidMl))} ML remaining (needs ${neededScanLiquid} ML).`
+        );
+        return;
+      }
 
       const lineItem = buildCartLineItem(
         matchedFragrance,
@@ -268,7 +316,8 @@ export const POSView: React.FC<POSViewProps> = ({
         withBottleOpt,
         compatibleBottle,
         1,
-        0
+        0,
+        { mixFormulas, liquidStock }
       );
 
       playBeepScan();
@@ -338,7 +387,8 @@ export const POSView: React.FC<POSViewProps> = ({
         true,
         matchedBottle,
         1,
-        0
+        0,
+        { mixFormulas, liquidStock }
       );
 
       playBeepScan();
@@ -354,7 +404,7 @@ export const POSView: React.FC<POSViewProps> = ({
       'Barcode Not Found',
       `No fragrance or bottle identified with SKU or ID "${cleanCode}".`
     );
-  }, [fragrances, bottles, mlSizes, activeFragrance, onAddToCart]);
+  }, [fragrances, bottles, mlSizes, activeFragrance, onAddToCart, mixFormulas, liquidStock, cartUsedLiquidMl]);
 
   // Global Keyboard-Wedge Barcode Scanner Listener
   const barcodeBufferRef = useRef<string>('');
@@ -793,19 +843,45 @@ export const POSView: React.FC<POSViewProps> = ({
                       {item.fragrance.name}
                     </h4>
 
-                    {/* Breakdown: Fragrance ML + Bottle */}
-                    <div className="text-[11px] text-[#ff8fa3] font-mono mt-0.5 space-y-0.5">
-                      <div>
-                        <span>{item.mlSize} ML @ {formatMoney(item.pricePerMlAtSale, settings.currencySymbol)}/ML</span>
-                        <span className="text-[#fff0f3] ml-1 font-semibold">
-                          = {formatMoney(item.fragrancePrice, settings.currencySymbol)}
-                        </span>
-                      </div>
-                      
-                      <div className="flex items-center gap-1">
+                    {/* Breakdown: Oil + Base Liquid + Bottle */}
+                    <div className="text-[11px] text-[#ff8fa3] font-mono mt-1 space-y-0.5">
+                      {!item.fragrance.id.startsWith('bottle-') && (item.oilMlUsed || 0) > 0 ? (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span>Oil: {item.oilMlUsed} ML × {formatMoney(item.pricePerMlAtSale, settings.currencySymbol)}</span>
+                            <span className="text-[#fff0f3] font-semibold">
+                              {formatMoney(item.oilPrice ?? 0, settings.currencySymbol)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span>Liquid: {item.liquidMlUsed || 0} ML × {formatMoney(item.liquidPricePerMlAtSale ?? liquidPricePerMl, settings.currencySymbol)}</span>
+                            <span className="text-[#fff0f3] font-semibold">
+                              {formatMoney(item.liquidPrice ?? 0, settings.currencySymbol)}
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <div>
+                          <span>{item.mlSize} ML @ {formatMoney(item.pricePerMlAtSale, settings.currencySymbol)}/ML</span>
+                          <span className="text-[#fff0f3] ml-1 font-semibold">
+                            = {formatMoney(item.fragrancePrice, settings.currencySymbol)}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-1">
                         {item.withBottle && item.bottle ? (
-                          <span className="text-[#ffb3c1]">
-                            + Bottle: {item.bottle.name} ({formatMoney(item.bottlePriceAtSale, settings.currencySymbol)})
+                          <>
+                            <span className="text-[#ffb3c1] truncate">
+                              + {item.bottle.name}
+                            </span>
+                            <span className="text-[#fff0f3] font-semibold shrink-0">
+                              {formatMoney(item.bottlePriceAtSale, settings.currencySymbol)}
+                            </span>
+                          </>
+                        ) : item.withBottle ? (
+                          <span className="text-[#ffb3c1]/80">
+                            ({item.mlSize} ML Bottled Mix)
                           </span>
                         ) : (
                           <span className="text-emerald-400">
@@ -960,17 +1036,24 @@ export const POSView: React.FC<POSViewProps> = ({
             {/* Modal Body with Custom Scroll */}
             <div className="p-4 sm:p-5 space-y-4 text-xs overflow-y-auto custom-scroll flex-1 min-h-0">
               
-              {/* Fragrance details snapshot */}
-              <div className="bg-[#16070c] border border-[#3a1220] p-3 rounded-xl flex items-center justify-between">
+              {/* Fragrance & Liquid rate snapshot */}
+              <div className="bg-[#16070c] border border-[#3a1220] p-3 rounded-xl grid grid-cols-3 gap-2 items-center">
                 <div>
-                  <span className="text-[#ff8fa3] block">Price per ML:</span>
-                  <span className="font-mono text-base font-bold text-[#ffccd5]">
+                  <span className="text-[#ff8fa3] block text-[10px]">Oil Rate / ML:</span>
+                  <span className="font-mono text-sm sm:text-base font-bold text-[#ffccd5]">
                     {formatMoney(activeFragrance.pricePerMl, settings.currencySymbol)}
                   </span>
                 </div>
+                <div className="text-center border-x border-[#3a1220] px-2">
+                  <span className="text-[#ff8fa3] block text-[10px]">Base Liquid / ML:</span>
+                  <span className="font-mono text-sm sm:text-base font-bold text-emerald-300">
+                    {formatMoney(liquidPricePerMl, settings.currencySymbol)}
+                  </span>
+                </div>
                 <div className="text-right">
-                  <span className="text-[#ff8fa3] block">In Stock:</span>
-                  <span className="font-mono font-bold text-[#fff0f3]">{activeFragrance.stockMl} ML</span>
+                  <span className="text-[#ff8fa3] block text-[10px]">Oil / Tank Stock:</span>
+                  <span className="font-mono font-bold text-[#fff0f3] block">{activeFragrance.stockMl} ML</span>
+                  <span className="font-mono text-[10px] text-[#ffb3c1]/80">{liquidStock.stockMl} ML tank</span>
                 </div>
               </div>
 
@@ -982,7 +1065,10 @@ export const POSView: React.FC<POSViewProps> = ({
                 <div className="grid grid-cols-4 gap-2">
                   {mlSizes.filter((s) => s.isActive).map((size) => {
                     const isSelected = chosenMl === size.ml;
-                    const fragrancePortionPrice = size.ml * activeFragrance.pricePerMl;
+                    const sizeRatios = resolveMixRatios(size.ml, mixFormulas);
+                    const oilPortion = roundMoney(sizeRatios.oilMl * activeFragrance.pricePerMl);
+                    const liquidPortion = roundMoney(sizeRatios.liquidMl * liquidPricePerMl);
+                    const fragrancePortionPrice = roundMoney(oilPortion + liquidPortion);
 
                     return (
                       <button
@@ -994,15 +1080,18 @@ export const POSView: React.FC<POSViewProps> = ({
                           const comp = bottles.filter((b) => b.isActive && b.sizeMl === size.ml);
                           if (comp.length > 0) setChosenBottleId(comp[0].id);
                         }}
-                        className={`p-2.5 rounded-xl border text-center transition-all ${
+                        className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-[#ff8fa3]/20 border-[#ff8fa3] text-[#fff0f3] shadow-sm'
                             : 'bg-[#1d0b11] border-[#4a1829] text-[#ffb3c1] hover:bg-[#2b1019]'
                         }`}
                       >
                         <div className="font-mono text-sm font-bold">{size.label}</div>
-                        <div className="text-[10px] text-[#ffb3c1] font-mono mt-0.5">
+                        <div className="text-[10px] text-[#ffb3c1] font-mono mt-0.5 font-semibold">
                           {formatMoney(fragrancePortionPrice, settings.currencySymbol)}
+                        </div>
+                        <div className="text-[9px] text-[#ff8fa3]/75 font-mono mt-0.5">
+                          {sizeRatios.oilMl}+{sizeRatios.liquidMl}ml
                         </div>
                       </button>
                     );
@@ -1094,15 +1183,45 @@ export const POSView: React.FC<POSViewProps> = ({
                 )}
               </div>
 
-              {/* 3. Quantity & Internal Blend Guide */}
-              {withBottle && (() => {
+              {/* 3. Quantity & Live Oil + Liquid Price & Stock Deduction Preview */}
+              {(() => {
                 const r = resolveMixRatios(chosenMl, mixFormulas);
+                const oilMlLine = roundMoney(r.oilMl * configQty);
+                const liquidMlLine = roundMoney(r.liquidMl * configQty);
+                const oilCostLine = roundMoney(oilMlLine * activeFragrance.pricePerMl);
+                const liquidCostLine = roundMoney(liquidMlLine * liquidPricePerMl);
+                const bottleCostLine = roundMoney((withBottle && selectedBottle ? selectedBottle.price : 0) * configQty);
+                const totalConfigured = roundMoney(oilCostLine + liquidCostLine + bottleCostLine);
+
                 return (
-                  <div className="p-2.5 rounded-xl bg-[#16070c] border border-[#4a1829] flex items-center justify-between text-[11px] font-mono text-[#ffccd5]">
-                    <span className="text-[#ff8fa3]">Internal Lab Mix ({configQty}×):</span>
-                    <span>
-                      {(r.oilMl * configQty)} ML Oil + {(r.liquidMl * configQty)} ML Base Liquid
-                    </span>
+                  <div className="p-3 rounded-xl bg-[#16070c] border border-[#4a1829] space-y-1.5 text-[11px] font-mono">
+                    <div className="flex items-center justify-between text-[#ff8fa3] pb-1 border-b border-[#3a1220]">
+                      <span>Mix &amp; Total ({chosenMl} ML × {configQty})</span>
+                      <span className="text-[10px] text-emerald-300">Inventory Minus Preview</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[#ffccd5]">
+                      <span>Fragrance Oil (-{oilMlLine} ML × {formatMoney(activeFragrance.pricePerMl, settings.currencySymbol)})</span>
+                      <span className="font-bold text-[#fff0f3]">{formatMoney(oilCostLine, settings.currencySymbol)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[#ffb3c1]">
+                      <span>Base Liquid (-{liquidMlLine} ML × {formatMoney(liquidPricePerMl, settings.currencySymbol)})</span>
+                      <span className="font-bold text-[#fff0f3]">{formatMoney(liquidCostLine, settings.currencySymbol)}</span>
+                    </div>
+                    {withBottle && selectedBottle ? (
+                      <div className="flex items-center justify-between text-[#ff8fa3]">
+                        <span>Bottle (-{configQty} pc · {selectedBottle.name})</span>
+                        <span className="font-bold text-[#fff0f3]">{formatMoney(bottleCostLine, settings.currencySymbol)}</span>
+                      </div>
+                    ) : !withBottle ? (
+                      <div className="flex items-center justify-between text-emerald-300/90">
+                        <span>Bottle (Customer&apos;s Own Bottle)</span>
+                        <span className="font-bold">{formatMoney(0, settings.currencySymbol)}</span>
+                      </div>
+                    ) : null}
+                    <div className="flex items-center justify-between pt-1.5 border-t border-[#3a1220] text-xs font-bold text-[#ffb3c1]">
+                      <span>Combined Total</span>
+                      <span className="text-sm text-[#fff0f3]">{formatMoney(totalConfigured, settings.currencySymbol)}</span>
+                    </div>
                   </div>
                 );
               })()}
@@ -1136,11 +1255,17 @@ export const POSView: React.FC<POSViewProps> = ({
             <div className="p-4 bg-[#19080e] border-t border-[#3a1220] flex items-center justify-between shrink-0">
               <div>
                 <span className="text-[10px] uppercase font-mono text-[#ff8fa3]/80 block">
-                  Configured Price
+                  Combined Price (Oil + Liquid{withBottle && selectedBottle ? ' + Bottle' : ''})
                 </span>
                 <span className="font-mono text-xl font-bold text-[#ffb3c1]">
                   {formatMoney(
-                    ((chosenMl * activeFragrance.pricePerMl) + (withBottle && selectedBottle ? selectedBottle.price : 0)) * configQty,
+                    (() => {
+                      const r = resolveMixRatios(chosenMl, mixFormulas);
+                      const oilPart = roundMoney(r.oilMl * activeFragrance.pricePerMl);
+                      const liqPart = roundMoney(r.liquidMl * liquidPricePerMl);
+                      const btlPart = withBottle && selectedBottle ? selectedBottle.price : 0;
+                      return roundMoney(oilPart + liqPart + btlPart) * configQty;
+                    })(),
                     settings.currencySymbol
                   )}
                 </span>

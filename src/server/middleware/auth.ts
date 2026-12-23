@@ -66,13 +66,102 @@ export function verifyJwtToken(token: string): AuthUserPayload | null {
   return null;
 }
 
+import { firebaseAppletConfig } from '../firebase';
+
+const BOOTSTRAP_ADMIN_EMAIL = 'arhamqureshi009210@gmail.com';
+
+export async function verifyFirebaseIdTokenViaToolkit(
+  idToken: string
+): Promise<{ email: string; displayName: string; uid?: string } | null> {
+  const apiKey = firebaseAppletConfig.apiKey || process.env.FIREBASE_API_KEY;
+  if (!apiKey || !idToken || idToken.length < 20) return null;
+  try {
+    const verifyRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    const verifyData: any = await verifyRes.json().catch(() => null);
+    const fbUser = verifyData?.users?.[0];
+    if (!verifyRes.ok || !fbUser?.email || fbUser.emailVerified !== true) {
+      return null;
+    }
+    return {
+      email: String(fbUser.email).trim().toLowerCase(),
+      displayName: String(fbUser.displayName || fbUser.email.split('@')[0]).trim(),
+      uid: fbUser.localId,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveUserFromDbOrBootstrap(params: {
+  id?: string;
+  email?: string;
+  displayName?: string;
+}) {
+  const userSelect = {
+    id: true,
+    fullName: true,
+    email: true,
+    username: true,
+    role: true,
+    isActive: true,
+  };
+
+  let userInDb: any = null;
+  if (params.id) {
+    userInDb = await prisma.user.findUnique({
+      where: { id: params.id },
+      select: userSelect,
+    }).catch(() => null);
+  }
+  if (!userInDb && params.email) {
+    userInDb = await prisma.user.findFirst({
+      where: { email: params.email },
+      select: userSelect,
+    }).catch(() => null);
+  }
+
+  // Ensure owner account is always provisioned in Firestore when verified via Google
+  if (!userInDb && params.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) {
+    userInDb = await prisma.user.create({
+      data: {
+        id: 'usr-owner-1',
+        fullName: params.displayName || 'Arham Qureshi',
+        email: BOOTSTRAP_ADMIN_EMAIL,
+        username: 'arhamqureshi',
+        passwordHash: '$2b$12$jeD6Z4R/IZoTq3NsYWSTQ.NzthyS9DgYUoZVFIkCM1kRr0K6SzzDq',
+        role: 'ADMIN',
+        isActive: true,
+        mustChangePassword: false,
+      },
+      select: userSelect,
+    });
+  }
+
+  return userInDb;
+}
+
 /**
  * Authentication Middleware:
- * Extracts Bearer token, validates it, and verifies the user is active in the database.
+ * Extracts Bearer token, validates it, and falls back to verified Firebase ID token if server JWT secret rotated.
  */
 export async function authenticateUser(req: Request, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const rawFbHeader = req.headers['x-firebase-id-token'];
+  const fbToken = typeof rawFbHeader === 'string' && rawFbHeader.trim().length > 20 ? rawFbHeader.trim() : '';
+
+  const bearerToken =
+    authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7).trim() : '';
+  const hasValidBearerStr =
+    Boolean(bearerToken) && bearerToken !== 'undefined' && bearerToken !== 'null';
+
+  if (!hasValidBearerStr && !fbToken) {
     return res.status(401).json({
       success: false,
       code: 'UNAUTHORIZED',
@@ -80,51 +169,32 @@ export async function authenticateUser(req: Request, res: Response, next: NextFu
     });
   }
 
-  const token = authHeader.substring(7).trim();
-  if (!token || token === 'undefined' || token === 'null') {
-    return res.status(401).json({
-      success: false,
-      code: 'TOKEN_INVALID_OR_EXPIRED',
-      message: 'Session has expired or token is invalid. Please log in again.',
-    });
-  }
-
-  const payload = verifyJwtToken(token);
-
-  if (!payload || !payload.id) {
-    return res.status(401).json({
-      success: false,
-      code: 'TOKEN_INVALID_OR_EXPIRED',
-      message: 'Session has expired or token is invalid. Please log in again.',
-    });
-  }
+  const payload = hasValidBearerStr ? verifyJwtToken(bearerToken) : null;
 
   try {
-    // Confirm user is still in database and active
-    let userInDb = await prisma.user.findUnique({
-      where: { id: payload.id },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        username: true,
-        role: true,
-        isActive: true,
-      },
-    });
+    let userInDb: any = null;
 
-    // Resilient lookup by email in case database was reseeded
-    if (!userInDb && payload.email) {
-      userInDb = await prisma.user.findFirst({
-        where: { email: payload.email },
-        select: {
-          id: true,
-          fullName: true,
-          email: true,
-          username: true,
-          role: true,
-          isActive: true,
-        },
+    if (payload?.id) {
+      userInDb = await resolveUserFromDbOrBootstrap({
+        id: payload.id,
+        email: payload.email,
+        displayName: payload.fullName || payload.name,
+      });
+    } else if (fbToken) {
+      const fbIdentity = await verifyFirebaseIdTokenViaToolkit(fbToken);
+      if (fbIdentity) {
+        userInDb = await resolveUserFromDbOrBootstrap({
+          email: fbIdentity.email,
+          displayName: fbIdentity.displayName,
+        });
+      }
+    }
+
+    if (!payload?.id && !userInDb) {
+      return res.status(401).json({
+        success: false,
+        code: 'TOKEN_INVALID_OR_EXPIRED',
+        message: 'Session has expired or token is invalid. Please log in again.',
       });
     }
 
@@ -156,21 +226,34 @@ export async function authenticateUser(req: Request, res: Response, next: NextFu
 }
 
 /**
- * Optional auth extractor (attaches req.user if valid Bearer token is present, otherwise continues anonymously).
+ * Optional auth extractor (attaches req.user if valid Bearer token or Firebase token is present).
  */
 export async function optionalAuthenticateUser(req: Request, _res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return next();
-  }
-  const token = authHeader.substring(7).trim();
-  const payload = verifyJwtToken(token);
-  if (!payload?.id) return next();
+  const rawFbHeader = req.headers['x-firebase-id-token'];
+  const fbToken = typeof rawFbHeader === 'string' && rawFbHeader.trim().length > 20 ? rawFbHeader.trim() : '';
+
+  const bearer =
+    authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7).trim() : '';
+  const payload = bearer ? verifyJwtToken(bearer) : null;
+
   try {
-    const userInDb = await prisma.user.findUnique({
-      where: { id: payload.id },
-      select: { id: true, fullName: true, email: true, username: true, role: true, isActive: true },
-    });
+    let userInDb: any = null;
+    if (payload?.id) {
+      userInDb = await resolveUserFromDbOrBootstrap({
+        id: payload.id,
+        email: payload.email,
+        displayName: payload.fullName || payload.name,
+      });
+    } else if (fbToken) {
+      const fbIdentity = await verifyFirebaseIdTokenViaToolkit(fbToken);
+      if (fbIdentity) {
+        userInDb = await resolveUserFromDbOrBootstrap({
+          email: fbIdentity.email,
+          displayName: fbIdentity.displayName,
+        });
+      }
+    }
     if (userInDb && userInDb.isActive) {
       req.user = {
         id: userInDb.id,

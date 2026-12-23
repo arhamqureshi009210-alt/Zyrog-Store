@@ -24,8 +24,27 @@ onAuthStateChanged(googleAuth, (user) => {
   if (!user) {
     cachedGmailAccessToken = null;
     cachedGoogleEmail = null;
+  } else if (user.email) {
+    cachedGoogleEmail = user.email.trim().toLowerCase();
   }
 });
+
+/**
+ * Resolves the active user's fresh Firebase ID Token (waiting for initial Firebase auth persistence hydration).
+ * Returns null if not signed into Google Auth.
+ */
+export async function getFreshFirebaseIdToken(forceRefresh = false): Promise<string | null> {
+  try {
+    if (typeof googleAuth.authStateReady === 'function') {
+      await googleAuth.authStateReady();
+    }
+    const user = googleAuth.currentUser;
+    if (!user) return null;
+    return await user.getIdToken(forceRefresh);
+  } catch {
+    return null;
+  }
+}
 
 function buildGoogleProvider(): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();

@@ -31,6 +31,7 @@ export const DEFAULT_LIQUID_STOCK: LiquidStockState = {
   stockMl: 10000,
   minStockAlertMl: 1500,
   costPerMl: 1.5,
+  pricePerMl: 5,
 };
 
 export const DEFAULT_ML_MIX_FORMULAS: MlMixFormula[] = [

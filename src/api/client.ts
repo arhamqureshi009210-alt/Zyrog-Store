@@ -84,6 +84,8 @@ export function getAuthToken(): string | null {
   return currentToken;
 }
 
+import { getFreshFirebaseIdToken, googleAuth } from '../firebase/auth';
+
 export class DatabaseDisconnectedError extends Error {
   code = 'DATABASE_DISCONNECTED';
   constructor(message: string) {
@@ -106,6 +108,45 @@ export class NetworkOfflineError extends Error {
     super(message);
     this.name = 'NetworkOfflineError';
   }
+}
+
+let pendingTokenRecovery: Promise<string | null> | null = null;
+
+async function attemptGoogleJwtRecovery(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  if (pendingTokenRecovery) return pendingTokenRecovery;
+
+  pendingTokenRecovery = (async () => {
+    try {
+      const freshIdToken = await getFreshFirebaseIdToken(true);
+      if (!freshIdToken || !googleAuth.currentUser) return null;
+
+      const res = await fetch(`${API_BASE}/auth/google-customer`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Firebase-Id-Token': freshIdToken,
+        },
+        body: JSON.stringify({ idToken: freshIdToken }),
+      });
+      if (!res.ok) return null;
+      const body = await res.json().catch(() => null);
+      const recoveredJwt = body?.token || body?.data?.token;
+      if (isValidTokenString(recoveredJwt)) {
+        setAuthToken(recoveredJwt, true);
+        return recoveredJwt;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      pendingTokenRecovery = null;
+    }
+  })();
+
+  return pendingTokenRecovery;
 }
 
 export async function apiClient<T = any>(
@@ -137,27 +178,43 @@ export async function apiClient<T = any>(
     defaultHeaders['Authorization'] = `Bearer ${validToken}`;
   }
 
-  const config: RequestInit = {
-    credentials: 'same-origin',
-    cache: 'no-store',
-    ...options,
-    headers: {
+  if (typeof window !== 'undefined') {
+    const firebaseIdToken = await getFreshFirebaseIdToken(false);
+    if (firebaseIdToken) {
+      defaultHeaders['X-Firebase-Id-Token'] = firebaseIdToken;
+    }
+  }
+
+  const buildConfig = (overrideJwt?: string, overrideFbToken?: string): RequestInit => {
+    const hdrs: Record<string, string> = {
       ...defaultHeaders,
-      ...options.headers,
-    },
+      ...(options.headers as Record<string, string> | undefined),
+    };
+    if (overrideJwt) {
+      hdrs['Authorization'] = `Bearer ${overrideJwt}`;
+    }
+    if (overrideFbToken) {
+      hdrs['X-Firebase-Id-Token'] = overrideFbToken;
+    }
+    return {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      ...options,
+      headers: hdrs,
+    };
   };
 
   const isGet = !options.method || options.method.toUpperCase() === 'GET';
 
   let res: Response;
   try {
-    res = await fetch(url, config);
+    res = await fetch(url, buildConfig());
   } catch (netErr: any) {
     // If it's a GET request and network momentarily dropped (e.g. server restarting), retry once after a short pause
     if (isGet && typeof window !== 'undefined' && navigator.onLine) {
       await new Promise((resolve) => setTimeout(resolve, 500));
       try {
-        res = await fetch(url, config);
+        res = await fetch(url, buildConfig());
       } catch (retryErr: any) {
         console.warn(`[Network/Offline]: ${cleanEndpoint} unreachable. Switching to offline cache.`);
         throw new NetworkOfflineError(`Cannot reach ${cleanEndpoint} (offline mode).`);
@@ -168,31 +225,68 @@ export async function apiClient<T = any>(
     }
   }
 
+  if (
+    res.status === 401 &&
+    typeof window !== 'undefined' &&
+    !cleanEndpoint.startsWith('/auth/login') &&
+    !cleanEndpoint.startsWith('/auth/google')
+  ) {
+    const recoveredJwt = await attemptGoogleJwtRecovery();
+    if (recoveredJwt) {
+      const latestFbToken = await getFreshFirebaseIdToken(false);
+      res = await fetch(url, buildConfig(recoveredJwt, latestFbToken || undefined));
+    }
+  }
+
   try {
     let result: any = null;
 
-    const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('application/json')) {
-      try {
-        result = await res.json();
-      } catch {
-        throw new Error(`Invalid JSON received from server (status ${res.status})`);
-      }
-    } else {
-      const text = await res.text();
-      if (!res.ok) {
-        throw new Error(`Server returned error status ${res.status}`);
-      }
-      try {
-        result = JSON.parse(text);
-      } catch {
-        throw new Error(`Server returned HTML instead of JSON (${res.status})`);
-      }
+    if (res.status === 204) {
+      return undefined as T;
     }
+
+    const parseResponsePayload = async (response: Response) => {
+      const contentType = response.headers.get('content-type') || '';
+      const rawText = await response.text();
+      if (contentType.includes('application/json')) {
+        if (!rawText.trim()) {
+          return { ok: false as const, reason: `empty JSON body (status ${response.status})` };
+        }
+        try {
+          return { ok: true as const, data: JSON.parse(rawText) };
+        } catch {
+          return { ok: false as const, reason: `Invalid JSON received from server (status ${response.status})` };
+        }
+      }
+      if (!response.ok) {
+        throw new Error(`Server returned error status ${response.status}`);
+      }
+      try {
+        return { ok: true as const, data: JSON.parse(rawText) };
+      } catch {
+        return { ok: false as const, reason: `Server returned HTML instead of JSON (${response.status})` };
+      }
+    };
+
+    let parsed = await parseResponsePayload(res);
+    if (!parsed.ok && isGet && typeof window !== 'undefined' && navigator.onLine) {
+      // Transient proxy/restart truncation on idempotent GET: retry once cleanly
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      res = await fetch(url, buildConfig());
+      if (res.status === 204) {
+        return undefined as T;
+      }
+      parsed = await parseResponsePayload(res);
+    }
+
+    if (!parsed.ok) {
+      throw new Error(parsed.reason);
+    }
+    result = parsed.data;
 
     if (res.status === 503 || result?.code === 'DATABASE_DISCONNECTED' || result?.database === 'disconnected') {
       throw new DatabaseDisconnectedError(
-        result?.message || 'PostgreSQL database connection is currently unavailable.'
+        result?.message || 'Firebase Firestore connection is currently unavailable.'
       );
     }
 

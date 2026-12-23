@@ -90,8 +90,8 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
             </button>
 
             <div className="md:col-span-5 p-4">
-              <div className="w-full h-full min-h-[260px] md:min-h-[400px] rounded-2xl overflow-hidden bg-[#DCE8E5]">
-                <ProductVisual product={product} priority />
+              <div className="w-full h-full min-h-[260px] md:min-h-[400px] rounded-2xl overflow-hidden bg-[#F5EDE2]">
+                <ProductVisual product={product} priority animateSwing showCapSticker={false} />
               </div>
             </div>
 

@@ -19,6 +19,7 @@ export async function getStoredLiquidStock(): Promise<LiquidStockState> {
         stockMl: Math.max(0, Number(parsed?.stockMl ?? DEFAULT_LIQUID_STOCK.stockMl) || 0),
         minStockAlertMl: Math.max(0, Number(parsed?.minStockAlertMl ?? DEFAULT_LIQUID_STOCK.minStockAlertMl) || 0),
         costPerMl: Math.max(0, Number(parsed?.costPerMl ?? DEFAULT_LIQUID_STOCK.costPerMl ?? 1.5) || 0),
+        pricePerMl: Math.max(0, Number(parsed?.pricePerMl ?? DEFAULT_LIQUID_STOCK.pricePerMl ?? 5) || 0),
       };
     } catch {}
   }
@@ -62,6 +63,7 @@ inventoryRouter.get('/', authenticateUser, requireStaffOrAdmin, async (req: Requ
       name: liquidStock.name,
       stockMl: liquidStock.stockMl,
       minStockAlertMl: liquidStock.minStockAlertMl,
+      pricePerMl: liquidStock.pricePerMl,
       updatedAt: liquidStock.updatedAt,
       ...(isAdmin ? { costPerMl: liquidStock.costPerMl } : {}),
     };
@@ -424,13 +426,14 @@ inventoryRouter.post('/adjust', authenticateUser, requireAdmin, async (req: Requ
 inventoryRouter.patch('/liquid-settings', authenticateUser, requireAdmin, async (req: Request, res: Response) => {
   try {
     const existing = await getStoredLiquidStock();
-    const { name, minStockAlertMl, costPerMl } = req.body || {};
+    const { name, minStockAlertMl, costPerMl, pricePerMl } = req.body || {};
 
     const updated: LiquidStockState = {
       ...existing,
       ...(name !== undefined && String(name).trim() ? { name: String(name).trim().slice(0, 80) } : {}),
       ...(minStockAlertMl !== undefined ? { minStockAlertMl: Math.max(0, Number(minStockAlertMl) || 0) } : {}),
       ...(costPerMl !== undefined ? { costPerMl: Math.max(0, Number(costPerMl) || 0) } : {}),
+      ...(pricePerMl !== undefined ? { pricePerMl: Math.max(0, Number(pricePerMl) || 0) } : {}),
       updatedAt: new Date().toISOString(),
     };
 

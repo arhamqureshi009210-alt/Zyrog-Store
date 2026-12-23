@@ -354,6 +354,10 @@ dashboardRouter.get('/summary', authenticateUser, requireStaffOrAdmin, async (re
         mlSize: Number(it.mlSize),
         costPerMlAtSale: canViewProfit ? Number(it.costPerMlAtSale) : 0,
         pricePerMlAtSale: Number(it.pricePerMlAtSale),
+        fragranceCost: canViewProfit
+          ? Number(it.fragranceCost ?? it.unitCost - it.bottleCostAtSale)
+          : 0,
+        fragrancePrice: Number(it.fragrancePrice ?? it.unitPrice - it.bottlePriceAtSale),
         bottleCostAtSale: canViewProfit ? Number(it.bottleCostAtSale) : 0,
         bottlePriceAtSale: Number(it.bottlePriceAtSale),
         unitCost: canViewProfit ? Number(it.unitCost) : 0,

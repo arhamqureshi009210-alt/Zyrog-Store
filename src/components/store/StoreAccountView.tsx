@@ -4,7 +4,6 @@ import {
   LogIn,
   LogOut,
   Package,
-  UserPlus,
   User,
   Loader2,
   ArrowRight,
@@ -41,8 +40,6 @@ export const StoreAccountView: React.FC<StoreAccountViewProps> = ({
   onNavigate,
   onAddToCart,
 }) => {
-  const [mode, setMode] = useState<'signin' | 'register'>('signin');
-  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -79,17 +76,10 @@ export const StoreAccountView: React.FC<StoreAccountViewProps> = ({
     setAuthError(null);
     setSubmitting(true);
     try {
-      const res =
-        mode === 'register'
-          ? await authApi.registerCustomer({
-              fullName: fullName.trim(),
-              email: email.trim(),
-              password,
-            })
-          : await authApi.login({
-              email: email.trim(),
-              password,
-            });
+      const res = await authApi.login({
+        email: email.trim(),
+        password,
+      });
       if (res?.user) {
         onLoginSuccess(res.user);
       }
@@ -167,56 +157,20 @@ export const StoreAccountView: React.FC<StoreAccountViewProps> = ({
             </div>
           ) : (
             <div className="space-y-5">
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#E8F1EF]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('signin');
-                    setAuthError(null);
-                  }}
-                  className={`min-h-[42px] rounded-lg text-xs font-semibold uppercase tracking-[0.12em] cursor-pointer ${
-                    mode === 'signin' ? 'bg-[#062B2F] text-[#E8F1EF]' : 'text-[#101819]'
-                  }`}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('register');
-                    setAuthError(null);
-                  }}
-                  className={`min-h-[42px] rounded-lg text-xs font-semibold uppercase tracking-[0.12em] cursor-pointer ${
-                    mode === 'register' ? 'bg-[#062B2F] text-[#E8F1EF]' : 'text-[#101819]'
-                  }`}
-                >
-                  Create Account
-                </button>
+              <div className="flex items-center justify-between border-b border-[#062B2F]/12 pb-3">
+                <h2 className="font-serif text-2xl font-semibold text-[#101819]">Sign In</h2>
+                <span className="text-xs font-mono uppercase tracking-[0.14em] text-[#0E5960]">
+                  Client Access
+                </span>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">
-                {mode === 'register' && (
-                  <label className="block space-y-1.5">
-                    <span className="text-xs font-mono uppercase tracking-wider text-[#0E5960] font-semibold">
-                      Full Name *
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Your full name"
-                      className="w-full min-h-[46px] px-4 rounded-xl text-sm bg-[#F5FAF9] border border-[#062B2F]/18 focus:outline-none focus:border-[#6C5CE7]"
-                    />
-                  </label>
-                )}
-
                 <label className="block space-y-1.5">
                   <span className="text-xs font-mono uppercase tracking-wider text-[#0E5960] font-semibold">
-                    Email Address *
+                    Email or Username *
                   </span>
                   <input
-                    type="email"
+                    type="text"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -251,12 +205,10 @@ export const StoreAccountView: React.FC<StoreAccountViewProps> = ({
                 >
                   {submitting ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : mode === 'register' ? (
-                    <UserPlus className="w-4 h-4" />
                   ) : (
                     <LogIn className="w-4 h-4" />
                   )}
-                  <span>{mode === 'register' ? 'Create Account' : 'Sign In'}</span>
+                  <span>Sign In</span>
                 </button>
               </form>
             </div>

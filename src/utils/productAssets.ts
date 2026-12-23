@@ -113,5 +113,78 @@ export function resolveProductImage(raw?: string | null): string | null {
   return resolveProductImageSet(raw)?.src || null;
 }
 
+export const OFFICIAL_BOTTLE_CUTOUTS: Record<string, string> = {
+  infinity: '/assets/bottles/infinity.webp',
+  'flora for women': '/assets/bottles/flora-for-women.webp',
+  flora: '/assets/bottles/flora-for-women.webp',
+  'office for men': '/assets/bottles/office-for-men.webp',
+  office: '/assets/bottles/office-for-men.webp',
+  khamrah: '/assets/bottles/khamrah.webp',
+  destiny: '/assets/bottles/destiny.webp',
+  sukoon: '/assets/bottles/sukoon.webp',
+  '9pm dark': '/assets/bottles/9pm-dark.webp',
+  '9pm': '/assets/bottles/9pm-dark.webp',
+  wanted: '/assets/bottles/wanted.webp',
+};
+
+export function resolveOfficialBottleCutout(
+  name?: string | null,
+  slug?: string | null
+): string | null {
+  const candidates = [slug, name]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim().toLowerCase().replace(/[-_]+/g, ' '));
+
+  for (const key of candidates) {
+    if (OFFICIAL_BOTTLE_CUTOUTS[key]) return OFFICIAL_BOTTLE_CUTOUTS[key];
+  }
+  for (const key of candidates) {
+    for (const [pattern, path] of Object.entries(OFFICIAL_BOTTLE_CUTOUTS)) {
+      if (key.includes(pattern)) return path;
+    }
+  }
+  return null;
+}
+
+export const OFFICIAL_BOTTLE_LABELS: Record<string, string> = {
+  infinity: '/assets/bottles/labels/infinity.jpg',
+  'flora for women': '/assets/bottles/labels/flora-for-women.jpg',
+  flora: '/assets/bottles/labels/flora-for-women.jpg',
+  'office for men': '/assets/bottles/labels/office-for-men.jpg',
+  office: '/assets/bottles/labels/office-for-men.jpg',
+  khamrah: '/assets/bottles/labels/khamrah.jpg',
+  destiny: '/assets/bottles/labels/destiny.jpg',
+  sukoon: '/assets/bottles/labels/sukoon.jpg',
+  '9pm dark': '/assets/bottles/labels/9pm-dark.jpg',
+  '9pm': '/assets/bottles/labels/9pm-dark.jpg',
+  wanted: '/assets/bottles/labels/wanted.jpg',
+};
+
+export function resolveOfficialBottleLabel(
+  name?: string | null,
+  slug?: string | null
+): string | null {
+  const candidates = [slug, name]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim().toLowerCase().replace(/[-_]+/g, ' '));
+
+  for (const key of candidates) {
+    if (OFFICIAL_BOTTLE_LABELS[key]) return OFFICIAL_BOTTLE_LABELS[key];
+  }
+  for (const key of candidates) {
+    for (const [pattern, path] of Object.entries(OFFICIAL_BOTTLE_LABELS)) {
+      if (key.includes(pattern)) return path;
+    }
+  }
+  return null;
+}
+
+export function isLegacyBundledBottleAsset(raw?: string | null): boolean {
+  if (!raw || typeof raw !== 'string') return true;
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  return trimmed.startsWith('asset:') && trimmed !== 'asset:hero';
+}
+
 export const HERO_DEFAULT_IMAGE = heroDesktop;
 export const HERO_DEFAULT_SET = BUNDLED_IMAGE_SETS['asset:hero'];

@@ -147,9 +147,14 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
             ...DEFAULT_LIQUID_STOCK,
             ...parsed,
             stockMl: Math.max(0, Number(parsed?.stockMl ?? DEFAULT_LIQUID_STOCK.stockMl) || 0),
+            costPerMl: Math.max(0, Number(parsed?.costPerMl ?? DEFAULT_LIQUID_STOCK.costPerMl ?? 1.5) || 0),
+            pricePerMl: Math.max(0, Number(parsed?.pricePerMl ?? DEFAULT_LIQUID_STOCK.pricePerMl ?? 5) || 0),
           };
         } catch {}
       }
+
+      const liquidCostPerMl = roundMoney(Number(liquidStock.costPerMl ?? DEFAULT_LIQUID_STOCK.costPerMl ?? 1.5) || 0);
+      const liquidPricePerMl = roundMoney(Number(liquidStock.pricePerMl ?? DEFAULT_LIQUID_STOCK.pricePerMl ?? 5) || 0);
 
       // 1b. Resolve customer record (mandatory for Credit / Udhar)
       let resolvedCustomerId: string | null = customerId || null;
@@ -204,6 +209,7 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
       let calculatedSubtotal = 0;
       let calculatedTotalCost = 0;
       let totalLiquidDeductionMl = 0;
+      const oilDemandByFragrance = new Map<string, number>();
 
       for (const item of items) {
         const fragrance = await tx.fragrance.findUnique({ where: { id: item.fragranceId } });
@@ -224,25 +230,46 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
         const isStandaloneBottle = fragrance.id.startsWith('bottle-');
         const ratios = resolveMixRatios(mlSize, mixFormulas);
 
-        const oilMlDeduction = isStandaloneBottle
-          ? 0
-          : item.withBottle
-          ? roundMoney(ratios.oilMl * quantity)
-          : roundMoney(mlSize * quantity);
-        const liquidMlDeduction =
-          !isStandaloneBottle && item.withBottle ? roundMoney(ratios.liquidMl * quantity) : 0;
+        const oilMlDeduction = isStandaloneBottle ? 0 : roundMoney(ratios.oilMl * quantity);
+        const liquidMlDeduction = isStandaloneBottle ? 0 : roundMoney(ratios.liquidMl * quantity);
+
+        if (!isStandaloneBottle && oilMlDeduction > 0) {
+          const nextOilDemand = roundMoney((oilDemandByFragrance.get(fragrance.id) || 0) + oilMlDeduction);
+          if (nextOilDemand > Number(fragrance.stockMl)) {
+            throw new Error(
+              `Insufficient oil stock for ${fragrance.name}: needs ${nextOilDemand} ML oil, available ${Number(fragrance.stockMl)} ML.`
+            );
+          }
+          oilDemandByFragrance.set(fragrance.id, nextOilDemand);
+        }
 
         totalLiquidDeductionMl = roundMoney(totalLiquidDeductionMl + liquidMlDeduction);
 
         // SNAPSHOT HISTORICAL VALUES DIRECTLY FROM MASTER AT TIME OF SALE
-        const costPerMlAtSale = roundMoney(Number(fragrance.costPerMl));
-        const pricePerMlAtSale = roundMoney(Number(fragrance.pricePerMl));
-        const bottleCostAtSale = item.withBottle && bottle ? roundMoney(Number(bottle.cost)) : 0;
-        const bottlePriceAtSale = item.withBottle && bottle ? roundMoney(Number(bottle.price)) : 0;
+        const costPerMlAtSale = roundMoney(Number(fragrance.costPerMl) || 0);
+        const pricePerMlAtSale = roundMoney(Number(fragrance.pricePerMl) || 0);
+        const bottleCostAtSale = item.withBottle && bottle ? roundMoney(Number(bottle.cost) || 0) : 0;
+        const bottlePriceAtSale = item.withBottle && bottle ? roundMoney(Number(bottle.price) || 0) : 0;
 
-        // Decimal financial calculations
-        const unitPrice = roundMoney(mlSize * pricePerMlAtSale + bottlePriceAtSale);
-        const unitCost = roundMoney(mlSize * costPerMlAtSale + bottleCostAtSale);
+        const oilPricePerUnit = isStandaloneBottle
+          ? 0
+          : roundMoney(ratios.oilMl * pricePerMlAtSale);
+        const oilCostPerUnit = isStandaloneBottle
+          ? 0
+          : roundMoney(ratios.oilMl * costPerMlAtSale);
+        const liquidPricePerUnit = isStandaloneBottle
+          ? 0
+          : roundMoney(ratios.liquidMl * liquidPricePerMl);
+        const liquidCostPerUnit = isStandaloneBottle
+          ? 0
+          : roundMoney(ratios.liquidMl * liquidCostPerMl);
+
+        const fragrancePrice = roundMoney(oilPricePerUnit + liquidPricePerUnit);
+        const fragranceCost = roundMoney(oilCostPerUnit + liquidCostPerUnit);
+
+        // Combined Oil + Base Liquid (+ Bottle) calculations
+        const unitPrice = roundMoney(fragrancePrice + bottlePriceAtSale);
+        const unitCost = roundMoney(fragranceCost + bottleCostAtSale);
         const lineSubtotal = roundMoney(unitPrice * quantity);
         const lineCostTotal = roundMoney(unitCost * quantity);
         const lineProfit = roundMoney(lineSubtotal - lineCostTotal);
@@ -259,6 +286,8 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
           bottleName: bottle?.name || null,
           costPerMlAtSale,
           pricePerMlAtSale,
+          fragranceCost,
+          fragrancePrice,
           bottleCostAtSale,
           bottlePriceAtSale,
           quantity,
@@ -271,6 +300,12 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
           liquidMlDeduction,
           bottleDeduction: item.withBottle ? quantity : 0,
         });
+      }
+
+      if (totalLiquidDeductionMl > 0 && totalLiquidDeductionMl > Number(liquidStock.stockMl)) {
+        throw new Error(
+          `Insufficient base liquid stock: needs ${totalLiquidDeductionMl} ML, available ${Number(liquidStock.stockMl)} ML.`
+        );
       }
 
       // 3. Tax and totals + Credit / Udhar calculation
@@ -335,6 +370,8 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
               bottleName: pi.bottleName,
               costPerMlAtSale: pi.costPerMlAtSale,
               pricePerMlAtSale: pi.pricePerMlAtSale,
+              fragranceCost: pi.fragranceCost,
+              fragrancePrice: pi.fragrancePrice,
               bottleCostAtSale: pi.bottleCostAtSale,
               bottlePriceAtSale: pi.bottlePriceAtSale,
               quantity: pi.quantity,
@@ -503,6 +540,8 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
         mlSize: Number(it.mlSize),
         costPerMlAtSale: Number(it.costPerMlAtSale),
         pricePerMlAtSale: Number(it.pricePerMlAtSale),
+        fragranceCost: Number(it.fragranceCost ?? it.unitCost - it.bottleCostAtSale),
+        fragrancePrice: Number(it.fragrancePrice ?? it.unitPrice - it.bottlePriceAtSale),
         bottleCostAtSale: Number(it.bottleCostAtSale),
         bottlePriceAtSale: Number(it.bottlePriceAtSale),
         unitCost: Number(it.unitCost),
@@ -554,6 +593,10 @@ salesRouter.get('/', authenticateUser, requireStaffOrAdmin, async (req: Request,
         mlSize: Number(it.mlSize),
         costPerMlAtSale: canViewCostAndProfit ? Number(it.costPerMlAtSale) : 0,
         pricePerMlAtSale: Number(it.pricePerMlAtSale),
+        fragranceCost: canViewCostAndProfit
+          ? Number(it.fragranceCost ?? it.unitCost - it.bottleCostAtSale)
+          : 0,
+        fragrancePrice: Number(it.fragrancePrice ?? it.unitPrice - it.bottlePriceAtSale),
         bottleCostAtSale: canViewCostAndProfit ? Number(it.bottleCostAtSale) : 0,
         bottlePriceAtSale: Number(it.bottlePriceAtSale),
         unitCost: canViewCostAndProfit ? Number(it.unitCost) : 0,
@@ -822,6 +865,10 @@ salesRouter.get('/:id', authenticateUser, requireStaffOrAdmin, async (req: Reque
         mlSize: Number(it.mlSize),
         costPerMlAtSale: canViewCostAndProfit ? Number(it.costPerMlAtSale) : 0,
         pricePerMlAtSale: Number(it.pricePerMlAtSale),
+        fragranceCost: canViewCostAndProfit
+          ? Number(it.fragranceCost ?? it.unitCost - it.bottleCostAtSale)
+          : 0,
+        fragrancePrice: Number(it.fragrancePrice ?? it.unitPrice - it.bottlePriceAtSale),
         bottleCostAtSale: canViewCostAndProfit ? Number(it.bottleCostAtSale) : 0,
         bottlePriceAtSale: Number(it.bottlePriceAtSale),
         unitCost: canViewCostAndProfit ? Number(it.unitCost) : 0,

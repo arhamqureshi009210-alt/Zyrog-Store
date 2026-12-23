@@ -6,7 +6,13 @@ dotenv.config();
 
 import { prisma } from '../db/prisma';
 import { seedDatabaseIfEmpty } from '../db/seed';
-import { isFirestoreConfigured } from './firebase';
+import {
+  isFirestoreConfigured,
+  isAdminSdkActive,
+  activeProjectId,
+  activeDatabaseId,
+  runWithFirebaseToken,
+} from './firebase';
 
 import { authRouter } from './routes/auth';
 import { fragrancesRouter } from './routes/fragrances';
@@ -76,7 +82,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
       origin: origin,
       credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Firebase-Id-Token'],
     })(req, res, next);
   }
 
@@ -89,6 +95,13 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+
+// Bind caller's verified Firebase ID token into AsyncLocalStorage for Cloud Firestore REST requests
+app.use('/api', (req: Request, _res: Response, next: NextFunction) => {
+  const rawHeader = req.headers['x-firebase-id-token'];
+  const fbToken = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+  return runWithFirebaseToken(fbToken, () => next());
+});
 
 // Connect and sync database if empty
 prisma.$connect()
@@ -105,9 +118,12 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     status: isFirestoreConfigured ? 'healthy' : 'unhealthy',
     database: isFirestoreConfigured ? 'firestore' : 'disconnected',
     firestoreActive: isFirestoreConfigured,
+    adminSdk: isAdminSdkActive,
+    projectId: activeProjectId,
+    databaseId: activeDatabaseId,
     timestamp: new Date().toISOString(),
     message: isFirestoreConfigured
-      ? 'Firebase Firestore is active as the sole persistent database.'
+      ? 'Firebase Cloud Firestore is active as the sole persistent database.'
       : 'Firebase Firestore credentials not configured.',
   });
 });

@@ -147,9 +147,69 @@
   background: radial-gradient(circle at 50% 72%, rgba(108, 92, 231, 0.28), rgba(242, 166, 59, 0.1) 48%, transparent 72%);
 }
 
+/* Official catalog 3D bottle gentle ±30° swing (compositor-only, 60 FPS) */
+@keyframes zyrog-bottle-swing {
+  0%, 100% {
+    transform: rotateY(-30deg) translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: rotateY(30deg) translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes zyrog-shadow-swing {
+  0%, 100% {
+    transform: translate3d(-12px, 0, 0) scaleX(0.92);
+    opacity: 0.34;
+  }
+  50% {
+    transform: translate3d(12px, 0, 0) scaleX(1.04);
+    opacity: 0.44;
+  }
+}
+
+@keyframes zyrog-bottle-sheen {
+  0%, 100% {
+    transform: translate3d(-36%, 0, 0);
+    opacity: 0.08;
+  }
+  50% {
+    transform: translate3d(36%, 0, 0);
+    opacity: 0.22;
+  }
+}
+
+.zyrog-bottle-stage {
+  perspective: 900px;
+  perspective-origin: 50% 48%;
+}
+
+.zyrog-bottle-swing {
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+  will-change: transform;
+  animation: zyrog-bottle-swing 8s ease-in-out infinite;
+}
+
+.zyrog-shadow-swing {
+  will-change: transform, opacity;
+  animation: zyrog-shadow-swing 8s ease-in-out infinite;
+}
+
+.zyrog-bottle-sheen {
+  will-change: transform, opacity;
+  animation: zyrog-bottle-sheen 8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  .zyrog-bottle-swing,
+  .zyrog-shadow-swing,
+  .zyrog-bottle-sheen {
+    animation: none !important;
+    transform: none !important;
   }
 }
 

@@ -16,16 +16,17 @@ import {
   LiquidStockState,
   MlMixFormula,
 } from '../types/pos';
-import { DEFAULT_LIQUID_STOCK, DEFAULT_ML_MIX_FORMULAS } from '../data/initialData';
+import { DEFAULT_LIQUID_STOCK, DEFAULT_ML_MIX_FORMULAS, resolveMixRatios } from '../data/initialData';
 import {
   StorefrontProduct,
   WebsiteConfig,
   OnlineOrder,
   OnlineOrderStatus,
 } from '../types/storefront';
-import { computeCartFinancials } from '../utils/money';
+import { computeCartFinancials, roundMoney } from '../utils/money';
 import { playRegisterChime } from '../utils/audioFeedback';
-import { AuthUser } from '../api/auth';
+import { authApi, AuthUser } from '../api/auth';
+import { googleAuth, signInWithGooglePopup } from '../firebase/auth';
 import { DatabaseDisconnectedError, NetworkOfflineError } from '../api/client';
 import { fragrancesApi } from '../api/fragrances';
 import { customersApi } from '../api/customers';
@@ -176,6 +177,43 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     itemType: 'fragrance' | 'bottle' | 'liquid';
     itemId: string;
   } | null>(null);
+  const [needsGoogleCloudLink, setNeedsGoogleCloudLink] = useState(false);
+  const [linkingGoogleCloud, setLinkingGoogleCloud] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    fetch('/api/health')
+      .then((r) => r.json())
+      .then(async (health) => {
+        if (!mounted || health?.adminSdk) return;
+        if (typeof googleAuth.authStateReady === 'function') {
+          await googleAuth.authStateReady().catch(() => {});
+        }
+        if (mounted && !googleAuth.currentUser) {
+          setNeedsGoogleCloudLink(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [currentUser]);
+
+  const handleConnectGoogleCloudSync = async () => {
+    setLinkingGoogleCloud(true);
+    try {
+      const res = await signInWithGooglePopup();
+      await authApi.googleLogin(res.idToken);
+      setNeedsGoogleCloudLink(false);
+      toastService.success('Cloud Sync Connected', 'All edits now save directly to Cloud Firestore.');
+      void loadInitialData();
+      void onReloadStorefront();
+    } catch (err: any) {
+      toastService.error('Sync Connection Failed', err?.message || 'Unable to verify Google Cloud Sync.');
+    } finally {
+      setLinkingGoogleCloud(false);
+    }
+  };
 
   useEffect(() => {
     if (pathname === '/admin/website-editor') {
@@ -392,6 +430,66 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   };
 
   const handleUpdateCartItemQty = (itemId: string, delta: number) => {
+    if (delta > 0) {
+      const target = cart.find((i) => i.id === itemId);
+      if (target && !target.fragrance.id.startsWith('bottle-')) {
+        const unitOil =
+          target.oilMlUsed !== undefined
+            ? target.oilMlUsed
+            : resolveMixRatios(target.mlSize, mixFormulas).oilMl;
+        const unitLiquid =
+          target.liquidMlUsed !== undefined
+            ? target.liquidMlUsed
+            : resolveMixRatios(target.mlSize, mixFormulas).liquidMl;
+
+        const totalOilAfter =
+          cart.reduce((sum, i) => {
+            if (i.fragrance.id !== target.fragrance.id) return sum;
+            const uo =
+              i.oilMlUsed !== undefined
+                ? i.oilMlUsed
+                : resolveMixRatios(i.mlSize, mixFormulas).oilMl;
+            return sum + uo * i.quantity;
+          }, 0) +
+          unitOil * delta;
+
+        if (totalOilAfter > target.fragrance.stockMl) {
+          toastService.warning(
+            'Insufficient Oil Stock',
+            `Only ${target.fragrance.stockMl} ML oil in stock for ${target.fragrance.name}.`
+          );
+          return;
+        }
+
+        const totalLiquidAfter =
+          cart.reduce((sum, i) => {
+            if (i.fragrance.id.startsWith('bottle-')) return sum;
+            const ul =
+              i.liquidMlUsed !== undefined
+                ? i.liquidMlUsed
+                : resolveMixRatios(i.mlSize, mixFormulas).liquidMl;
+            return sum + ul * i.quantity;
+          }, 0) +
+          unitLiquid * delta;
+
+        if (unitLiquid > 0 && totalLiquidAfter > liquidStock.stockMl) {
+          toastService.warning(
+            'Insufficient Base Liquid',
+            `Only ${liquidStock.stockMl} ML base liquid available in tank.`
+          );
+          return;
+        }
+
+        if (target.withBottle && target.bottle && target.quantity + delta > target.bottle.stockPieces) {
+          toastService.warning(
+            'Insufficient Bottle Stock',
+            `Only ${target.bottle.stockPieces} pieces remaining of ${target.bottle.name}.`
+          );
+          return;
+        }
+      }
+    }
+
     setCart((prev) =>
       prev
         .map((item) => {
@@ -438,12 +536,30 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     );
     setFragrances((prev) =>
       prev.map((f) => {
-        const usedMl = salePayload.items
+        const usedOilMl = salePayload.items
           .filter((it: any) => it.fragranceId === f.id)
-          .reduce((s: number, it: any) => s + (Number(it.mlSize) || 0) * (Number(it.quantity) || 1), 0);
-        return usedMl > 0 ? { ...f, stockMl: Math.max(0, f.stockMl - usedMl) } : f;
+          .reduce((s: number, it: any) => {
+            const qty = Number(it.quantity) || 1;
+            const ml = Number(it.mlSize) || 0;
+            const unitOil = resolveMixRatios(ml, mixFormulas).oilMl;
+            return s + unitOil * qty;
+          }, 0);
+        return usedOilMl > 0 ? { ...f, stockMl: Math.max(0, roundMoney(f.stockMl - usedOilMl)) } : f;
       })
     );
+    const totalUsedLiquidMl = salePayload.items.reduce((s: number, it: any) => {
+      if (String(it.fragranceId || '').startsWith('bottle-')) return s;
+      const qty = Number(it.quantity) || 1;
+      const ml = Number(it.mlSize) || 0;
+      return s + resolveMixRatios(ml, mixFormulas).liquidMl * qty;
+    }, 0);
+    if (totalUsedLiquidMl > 0) {
+      setLiquidStock((prev) => ({
+        ...prev,
+        stockMl: Math.max(0, roundMoney(prev.stockMl - totalUsedLiquidMl)),
+        updatedAt: new Date().toISOString(),
+      }));
+    }
     setBottles((prev) =>
       prev.map((b) => {
         const used = salePayload.items
@@ -651,7 +767,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   };
 
   const handleUpdateLiquidSettings = async (
-    patch: Partial<Pick<LiquidStockState, 'name' | 'minStockAlertMl' | 'costPerMl'>>
+    patch: Partial<Pick<LiquidStockState, 'name' | 'minStockAlertMl' | 'costPerMl' | 'pricePerMl'>>
   ) => {
     try {
       const updated = await inventoryApi.updateLiquidSettings(patch);
@@ -669,6 +785,31 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       toastService.success('Formulas Saved', 'Oil vs. base liquid ratios updated.');
     } catch (err: any) {
       toastService.error('Update Failed', err.message || 'Could not save mixing formulas.');
+    }
+  };
+
+  const handleUpdateBottle = async (
+    id: string,
+    updates: Partial<{
+      name: string;
+      sizeMl: number;
+      cost: number;
+      price: number;
+      minStockAlertPieces: number;
+      description: string;
+      isActive: boolean;
+    }>
+  ) => {
+    try {
+      const updated = await inventoryApi.updateBottle(id, updates);
+      setBottles((prev) => {
+        const next = prev.map((b) => (b.id === id ? { ...b, ...updated } : b));
+        offlineManager.saveBottles(next);
+        return next;
+      });
+      toastService.success('Bottle Updated', `${updated.name} saved.`);
+    } catch (err: any) {
+      toastService.error('Bottle Update Failed', err.message || 'Could not update bottle SKU.');
     }
   };
 
@@ -855,12 +996,38 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         onOpenStorefront={() => onNavigate('/')}
       />
 
+      {needsGoogleCloudLink && (
+        <div className="bg-amber-950/80 border-b border-amber-500/40 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100 shrink-0">
+          <span>
+            Signed in with password — link your authorized Google account once to save Admin edits directly to Cloud Firestore.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={linkingGoogleCloud}
+              onClick={handleConnectGoogleCloudSync}
+              className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#13060a] font-bold cursor-pointer disabled:opacity-50"
+            >
+              {linkingGoogleCloud ? 'Connecting...' : 'Connect Google Cloud Sync'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setNeedsGoogleCloudLink(false)}
+              className="px-2 py-1 text-amber-200/80 hover:text-white cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1 flex overflow-hidden relative">
         {activeTab === 'pos' && (
           <POSView
             fragrances={fragrances}
             bottles={bottles}
             mlSizes={mlSizes}
+            liquidStock={liquidStock}
             mixFormulas={mixFormulas}
             customers={customers}
             selectedCustomer={selectedCustomer}
@@ -934,6 +1101,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             onRecordMovement={handleAdjustInventory}
             onUpdateLiquidSettings={handleUpdateLiquidSettings}
             onUpdateMixFormulas={handleUpdateMixFormulas}
+            onUpdateBottle={handleUpdateBottle}
             onOpenNewBottleModal={() => setIsNewBottleModalOpen(true)}
             isAdmin={isAdmin}
             pendingReorderTarget={pendingReorderTarget}
