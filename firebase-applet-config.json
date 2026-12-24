@@ -3,10 +3,10 @@
   "appId": "1:751193770957:web:2fb4d7b80d19f3717b1284",
   "apiKey": "AIzaSyBguAvAWcFdeQe-4yqbsaIYUgPHu1zud6E",
   "authDomain": "mythical-minutia-kdtd0.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-zyrogfragrancepo-03354610-183f-4f8b-880b-e4e779df7b2b",
   "storageBucket": "mythical-minutia-kdtd0.firebasestorage.app",
   "messagingSenderId": "751193770957",
   "measurementId": "",
   "oAuthClientId": "751193770957-10r9ms79a3c3a7se29ftsifg1vmnfue3.apps.googleusercontent.com",
-  "recaptchaSiteKey": "",
-  "firestoreDatabaseId": "ai-studio-zyrogfragrancepo-03354610-183f-4f8b-880b-e4e779df7b2b"
+  "recaptchaSiteKey": ""
 }
