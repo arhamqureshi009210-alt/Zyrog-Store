@@ -287,6 +287,7 @@ export const StorefrontShell: React.FC<StorefrontShellProps> = ({
                   { label: 'Our House', path: '/about' },
                   { label: 'Shipping & Delivery', path: '/shipping' },
                   { label: 'Contact Boutique', path: '/contact' },
+                  { label: 'Staff Portal', path: '/login' },
                 ].map((item) => (
                   <button
                     key={item.path}
@@ -456,7 +457,16 @@ export const StorefrontShell: React.FC<StorefrontShellProps> = ({
             <span>
               © {new Date().getFullYear()} {config.brandName || 'ZYROG'}. All prices in PKR.
             </span>
-            <span>Nationwide Cash on Delivery &amp; Direct Bank Transfer across Pakistan</span>
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <span>Nationwide Cash on Delivery &amp; Direct Bank Transfer across Pakistan</span>
+              <button
+                type="button"
+                onClick={() => handleLink('/login')}
+                className="text-[#F2A63B]/90 hover:text-[#F2A63B] underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Staff Portal
+              </button>
+            </div>
           </div>
         </div>
       </footer>

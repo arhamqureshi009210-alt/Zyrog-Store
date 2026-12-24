@@ -1,4 +1,5 @@
 import { apiClient, getAuthToken } from './client';
+import { getFreshFirebaseIdToken } from '../firebase/auth';
 import { OnlineOrder, OnlineOrderStatus } from '../types/storefront';
 
 export type { OnlineOrder, OnlineOrderStatus };
@@ -53,14 +54,25 @@ export const onlineOrdersApi = {
 
       abortCtrl = new AbortController();
       try {
+        const headers: Record<string, string> = {
+          Authorization: `Bearer ${token}`,
+          Accept: 'text/event-stream',
+        };
+        const fbToken = await getFreshFirebaseIdToken(false).catch(() => null);
+        if (fbToken) {
+          headers['X-Firebase-Id-Token'] = fbToken;
+        }
+
         const res = await fetch('/api/online-orders/stream', {
           method: 'GET',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: 'text/event-stream',
-          },
+          headers,
           signal: abortCtrl.signal,
         });
+
+        if (res.status === 401 || res.status === 403) {
+          handlers.onConnectionChange?.(false);
+          return;
+        }
 
         if (!res.ok || !res.body) {
           throw new Error(`SSE stream status ${res.status}`);

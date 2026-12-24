@@ -17,6 +17,7 @@ import {
   EyeOff,
   Database,
   Download,
+  FileSpreadsheet,
   HardDrive,
   ShieldCheck,
   CheckCircle2,
@@ -27,6 +28,8 @@ import { BusinessSettings, MlSize } from '../types/pos';
 import { authApi, AuthUser, AuditLogEntry } from '../api/auth';
 import { backupApi, BackupMetadata } from '../api/backup';
 import { toastService } from '../utils/toast';
+import { BackupExcelAndSheetsPanel } from './BackupExcelAndSheetsPanel';
+import { GoogleSheetsConfig } from '../services/googleSheetsService';
 
 interface SettingsViewProps {
   settings: BusinessSettings;
@@ -34,6 +37,7 @@ interface SettingsViewProps {
   onSaveSettings: (settings: BusinessSettings) => void;
   onSaveMlSizes: (sizes: MlSize[]) => void;
   onResetAllData: () => void;
+  onSheetsConfigChange?: (cfg: GoogleSheetsConfig | null) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -42,6 +46,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSaveSettings,
   onSaveMlSizes,
   onResetAllData,
+  onSheetsConfigChange,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'business' | 'users' | 'audit' | 'backups'>('business');
   const [form, setForm] = useState<BusinessSettings>({ ...settings });
@@ -879,6 +884,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </div>
 
+          {/* Option 1 & Option 2: Excel Archive + Reset & Live Google Sheets Auto-Sync */}
+          <BackupExcelAndSheetsPanel
+            backups={backups}
+            onReloadBackups={loadBackups}
+            onPeriodResetComplete={onResetAllData}
+            onSheetsConfigChange={onSheetsConfigChange}
+          />
+
           {/* Existing Backups Table */}
           <div className="bg-[#15151E] border border-[#3a1220] rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-[#232330] pb-3">
@@ -952,15 +965,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             onClick={async () => {
                               try {
+                                await backupApi.downloadExcel(bkp.id, bkp.filename);
+                              } catch (err: any) {
+                                toastService.error('Excel Download Failed', err?.message || 'Unable to export Excel.');
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-950/50 hover:bg-emerald-900/60 border border-emerald-700/40 text-emerald-300 text-xs transition-colors cursor-pointer"
+                            title="Download as Excel (.xlsx)"
+                          >
+                            <FileSpreadsheet className="w-3.5 h-3.5" />
+                            <span>Excel</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
                                 await backupApi.download(bkp.id, bkp.filename);
                               } catch (err: any) {
                                 toastService.error('Download Failed', err?.message || 'Unable to download backup.');
                               }
                             }}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#222230] hover:bg-[#2C2C3E] text-[#ff8fa3] text-xs transition-colors cursor-pointer"
+                            title="Download as JSON"
                           >
                             <Download className="w-3.5 h-3.5" />
-                            <span>Download</span>
+                            <span>JSON</span>
                           </button>
                           {confirmDeleteBackupId === bkp.id ? (
                             <span className="inline-flex items-center gap-1">

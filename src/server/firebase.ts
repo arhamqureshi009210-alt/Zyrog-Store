@@ -242,7 +242,36 @@ function createTokenAwareRestFirestore(projectId: string, databaseId: string): U
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
-    return fetch(url, { ...init, headers });
+
+    const method = String(init.method || 'GET').toUpperCase();
+    const isSafeRead =
+      method === 'GET' ||
+      url.endsWith(':runQuery') ||
+      url.endsWith(':runAggregationQuery');
+    const maxAttempts = isSafeRead ? 3 : 1;
+
+    let lastErr: any;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const res = await fetch(url, { ...init, headers });
+        if (isSafeRead && attempt < maxAttempts && (res.status === 502 || res.status === 503 || res.status === 504)) {
+          await new Promise((r) => setTimeout(r, attempt === 1 ? 250 : 600));
+          continue;
+        }
+        return res;
+      } catch (err: any) {
+        lastErr = err;
+        const msg = `${err?.name || ''} ${err?.message || ''} ${err?.cause?.name || ''} ${err?.cause?.message || ''} ${err?.cause?.cause?.message || ''}`;
+        const isTransient =
+          /fetch failed|abort|tunneling|502|503|504|ECONNRESET|ETIMEDOUT|UND_ERR/i.test(msg);
+        if (isSafeRead && attempt < maxAttempts && isTransient) {
+          await new Promise((r) => setTimeout(r, attempt === 1 ? 250 : 600));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr;
   }
 
   return {

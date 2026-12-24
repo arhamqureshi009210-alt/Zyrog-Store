@@ -3,6 +3,7 @@ import { prisma } from '../../db/prisma';
 import { DEFAULT_LIQUID_STOCK, DEFAULT_ML_MIX_FORMULAS } from '../../data/initialData';
 import { LiquidStockState, MlMixFormula } from '../../types/pos';
 import { authenticateUser, requireAdmin, requireStaffOrAdmin, recordAuditLog } from '../middleware/auth';
+import { realtimeHub } from '../realtimeHub';
 
 export const inventoryRouter = Router();
 
@@ -413,6 +414,15 @@ inventoryRouter.post('/adjust', authenticateUser, requireAdmin, async (req: Requ
       newValue: { newStock: result.newStock, delta: change },
       notes: `${movementType || 'Correction'} of ${change} ${result.transaction.unit} for '${result.transaction.itemName}'.`,
       ipAddress: req.ip,
+    });
+
+    realtimeHub.broadcastPublic('inventory:updated', {
+      updatedFragranceIds: itemType === 'fragrance' ? [result.transaction.itemId] : [],
+    });
+    realtimeHub.broadcastStaff('inventory:updated', {
+      reason: 'stock_adjustment',
+      itemType,
+      itemId: result.transaction.itemId,
     });
 
     res.json({ success: true, data: result });

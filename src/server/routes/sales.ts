@@ -5,6 +5,7 @@ import { LiquidStockState, MlMixFormula } from '../../types/pos';
 import { authenticateUser, requireStaffOrAdmin, recordAuditLog } from '../middleware/auth';
 import { createDistributedRateLimiter } from '../middleware/rateLimit';
 import { isValidPhone, phonesMatchExact, sanitizeMultilineText, sanitizeText } from '../utils/validation';
+import { realtimeHub } from '../realtimeHub';
 
 export const salesRouter = Router();
 
@@ -551,6 +552,20 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
         lineProfit: Number(it.lineProfit),
       })),
     };
+
+    const updatedFragranceIds = Array.from(
+      new Set(
+        (saleResult.items || [])
+          .map((it: any) => String(it.fragranceId || ''))
+          .filter(Boolean)
+      )
+    );
+    realtimeHub.broadcastPublic('inventory:updated', { updatedFragranceIds });
+    realtimeHub.broadcastStaff('inventory:updated', {
+      reason: 'pos_sale',
+      invoiceNumber: saleResult.invoiceNumber,
+      updatedFragranceIds,
+    });
 
     res.status(201).json({ success: true, data: formatted });
   } catch (error: any) {

@@ -108,7 +108,7 @@ const ScrollStoryCanvasInner: React.FC<ScrollStoryCanvasProps> = ({
       void tryPlayWithSoundFallback();
     };
 
-    // Smooth visual + audio dissolve during first & last 0.65s of the loop seam
+    // Smooth visual dissolve during first & last 0.65s of the loop seam (keep audio volume steady while unmuted)
     const updateSeamFade = () => {
       rafId = 0;
       if (disposed || !inViewport || document.hidden) return;
@@ -125,8 +125,11 @@ const ScrollStoryCanvasInner: React.FC<ScrollStoryCanvasProps> = ({
         if (veil) {
           veil.style.opacity = ((1 - fadeFactor) * 0.78).toFixed(3);
         }
-        if (!video.muted) {
-          video.volume = Math.max(0, Math.min(1, TARGET_VOLUME * fadeFactor));
+      }
+
+      if (!video.muted && !userManuallyMutedRef.current && soundModeRef.current !== 'off') {
+        if (Math.abs(video.volume - TARGET_VOLUME) > 0.01) {
+          video.volume = TARGET_VOLUME;
         }
       }
 
@@ -147,8 +150,21 @@ const ScrollStoryCanvasInner: React.FC<ScrollStoryCanvasProps> = ({
       }
     };
 
-    const onPlay = () => startSeamLoop();
+    const syncAudible = () => {
+      onAudibleChangeRef.current?.(!video.paused && !video.muted && video.volume > 0);
+    };
+
+    const removeGestureListeners = () => {
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+    };
+
+    const onPlay = () => {
+      syncAudible();
+      startSeamLoop();
+    };
     const onPause = () => stopSeamLoop();
+    const onVolumeChange = () => syncAudible();
     const onEnded = () => {
       video.currentTime = 0;
       void tryPlayWithSoundFallback();
@@ -157,10 +173,14 @@ const ScrollStoryCanvasInner: React.FC<ScrollStoryCanvasProps> = ({
     video.addEventListener('loadeddata', onLoadedData);
     video.addEventListener('play', onPlay);
     video.addEventListener('pause', onPause);
+    video.addEventListener('volumechange', onVolumeChange);
     video.addEventListener('ended', onEnded);
 
     const onFirstGesture = (e: Event) => {
-      if (disposed || userManuallyMutedRef.current) return;
+      if (disposed || userManuallyMutedRef.current || soundModeRef.current === 'off') {
+        removeGestureListeners();
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (target?.closest?.('[data-hero-sound-toggle]')) return;
       if (inViewport && !document.hidden) {
@@ -170,12 +190,15 @@ const ScrollStoryCanvasInner: React.FC<ScrollStoryCanvasProps> = ({
         soundModeRef.current = 'on';
         void video
           .play()
-          .then(() => onAudibleChangeRef.current?.(true))
+          .then(() => {
+            onAudibleChangeRef.current?.(true);
+            removeGestureListeners();
+          })
           .catch(() => {});
       }
     };
-    window.addEventListener('pointerdown', onFirstGesture, { passive: true, once: true });
-    window.addEventListener('keydown', onFirstGesture, { passive: true, once: true });
+    window.addEventListener('pointerdown', onFirstGesture, { passive: true });
+    window.addEventListener('keydown', onFirstGesture, { passive: true });
 
     const io = new IntersectionObserver(
       (entries) => {
@@ -213,11 +236,11 @@ const ScrollStoryCanvasInner: React.FC<ScrollStoryCanvasProps> = ({
       stopSeamLoop();
       io.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pointerdown', onFirstGesture);
-      window.removeEventListener('keydown', onFirstGesture);
+      removeGestureListeners();
       video.removeEventListener('loadeddata', onLoadedData);
       video.removeEventListener('play', onPlay);
       video.removeEventListener('pause', onPause);
+      video.removeEventListener('volumechange', onVolumeChange);
       video.removeEventListener('ended', onEnded);
       video.pause();
     };

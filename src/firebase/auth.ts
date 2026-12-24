@@ -51,6 +51,7 @@ function buildGoogleProvider(): GoogleAuthProvider {
   provider.addScope('https://www.googleapis.com/auth/gmail.send');
   provider.addScope('https://www.googleapis.com/auth/userinfo.email');
   provider.addScope('https://www.googleapis.com/auth/userinfo.profile');
+  provider.addScope('https://www.googleapis.com/auth/spreadsheets');
   provider.setCustomParameters({
     prompt: 'select_account',
   });
@@ -65,7 +66,7 @@ export interface GoogleSignInResult {
 }
 
 /**
- * Triggers interactive Google Sign-In popup requesting userinfo + gmail.send scopes.
+ * Triggers interactive Google Sign-In popup requesting userinfo + gmail.send + spreadsheets scopes.
  */
 export async function signInWithGooglePopup(): Promise<GoogleSignInResult> {
   const provider = buildGoogleProvider();
@@ -102,7 +103,21 @@ export async function connectShopGmailToken(): Promise<{ accessToken: string; em
 }
 
 /**
- * Returns the currently cached in-memory Gmail OAuth access token and connected Gmail address.
+ * Acquires or refreshes the in-memory Google Sheets OAuth access token via interactive consent.
+ */
+export async function connectGoogleSheetsToken(): Promise<{ accessToken: string; email: string }> {
+  const res = await signInWithGooglePopup();
+  if (!res.accessToken) {
+    throw new Error('Google did not return a Google Sheets access token. Please allow spreadsheet permissions.');
+  }
+  return {
+    accessToken: res.accessToken,
+    email: res.email,
+  };
+}
+
+/**
+ * Returns the currently cached in-memory Google OAuth access token and connected email address.
  */
 export function getInMemoryGmailSession(): { accessToken: string | null; email: string | null } {
   return {
@@ -111,8 +126,12 @@ export function getInMemoryGmailSession(): { accessToken: string | null; email: 
   };
 }
 
+export function getInMemoryGoogleAccessToken(): string | null {
+  return cachedGmailAccessToken;
+}
+
 /**
- * Clears an expired or revoked in-memory Gmail access token.
+ * Clears an expired or revoked in-memory Google access token.
  */
 export function clearInMemoryGmailToken(): void {
   cachedGmailAccessToken = null;

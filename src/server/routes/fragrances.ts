@@ -87,6 +87,9 @@ fragrancesRouter.post('/', authenticateUser, requireAdmin, async (req: Request, 
       ipAddress: req.ip,
     });
 
+    realtimeHub.broadcastPublic('inventory:updated', { updatedFragranceIds: [created.id] });
+    realtimeHub.broadcastStaff('inventory:updated', { reason: 'fragrance_created', id: created.id });
+
     res.status(201).json({
       success: true,
       data: {
@@ -167,6 +170,9 @@ fragrancesRouter.patch('/:id', authenticateUser, requireAdmin, async (req: Reque
       });
     }
 
+    realtimeHub.broadcastPublic('inventory:updated', { updatedFragranceIds: [updated.id] });
+    realtimeHub.broadcastStaff('inventory:updated', { reason: 'fragrance_updated', id: updated.id });
+
     res.json({
       success: true,
       data: {
@@ -208,6 +214,9 @@ fragrancesRouter.patch('/:id/status', authenticateUser, requireAdmin, async (req
       notes: `Status toggled to ${updated.isActive ? 'active' : 'inactive'} for '${existing.name}'.`,
       ipAddress: req.ip,
     });
+
+    realtimeHub.broadcastPublic('inventory:updated', { updatedFragranceIds: [updated.id] });
+    realtimeHub.broadcastStaff('inventory:updated', { reason: 'fragrance_status_toggled', id: updated.id });
 
     res.json({
       success: true,

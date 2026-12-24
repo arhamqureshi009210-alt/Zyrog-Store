@@ -98,15 +98,46 @@ function matchesWhere(item: any, where?: Record<string, any>): boolean {
   return true;
 }
 
-// Enrich item with relational fields
+function projectIncludedDoc(docData: any, includeSpec: any, stripPassword = false) {
+  if (!docData) return null;
+  if (includeSpec && typeof includeSpec === 'object' && includeSpec.select) {
+    const selected: Record<string, any> = {};
+    for (const [k, v] of Object.entries(includeSpec.select)) {
+      if (v) selected[k] = docData[k];
+    }
+    return selected;
+  }
+  if (stripPassword && 'passwordHash' in docData) {
+    const { passwordHash: _omit, ...safe } = docData;
+    return safe;
+  }
+  return docData;
+}
+
+// Enrich item with relational fields (with per-query deduplication cache to avoid N+1 HTTP bursts)
 async function enrichFirestoreDoc(
   item: any,
   collectionName: string,
-  include?: Record<string, boolean>,
-  select?: Record<string, boolean>
+  include?: Record<string, any>,
+  select?: Record<string, boolean>,
+  docCache?: Map<string, Promise<any>>
 ) {
   if (!item) return null;
   const clone = { ...item };
+
+  const getCachedDoc = (col: string, id: string): Promise<any> => {
+    const cacheKey = `${col}:${id}`;
+    if (docCache?.has(cacheKey)) {
+      return docCache.get(cacheKey)!;
+    }
+    const promise = db!
+      .collection(col)
+      .doc(id)
+      .get()
+      .then((d) => (d.exists ? d.data() : null));
+    docCache?.set(cacheKey, promise);
+    return promise;
+  };
 
   if (include && db) {
     if (collectionName === 'sales' && include.items) {
@@ -117,20 +148,20 @@ async function enrichFirestoreDoc(
       clone.items = itemsSnapshot.docs.map((d) => d.data());
     }
     if (collectionName === 'sales' && include.customer && clone.customerId) {
-      const custDoc = await db.collection('customers').doc(clone.customerId).get();
-      clone.customer = custDoc.exists ? custDoc.data() : null;
+      const custData = await getCachedDoc('customers', clone.customerId);
+      clone.customer = projectIncludedDoc(custData, include.customer);
     }
     if (collectionName === 'inventoryTransactions' && include.fragrance && clone.itemType === 'FRAGRANCE') {
-      const fragDoc = await db.collection('fragrances').doc(clone.itemId).get();
-      clone.fragrance = fragDoc.exists ? fragDoc.data() : null;
+      const fragData = await getCachedDoc('fragrances', clone.itemId);
+      clone.fragrance = projectIncludedDoc(fragData, include.fragrance);
     }
     if (collectionName === 'inventoryTransactions' && include.bottle && clone.itemType === 'BOTTLE') {
-      const bottleDoc = await db.collection('bottles').doc(clone.itemId).get();
-      clone.bottle = bottleDoc.exists ? bottleDoc.data() : null;
+      const bottleData = await getCachedDoc('bottles', clone.itemId);
+      clone.bottle = projectIncludedDoc(bottleData, include.bottle);
     }
     if (collectionName === 'auditLogs' && include.user && clone.userId) {
-      const userDoc = await db.collection('users').doc(clone.userId).get();
-      clone.user = userDoc.exists ? userDoc.data() : null;
+      const userData = await getCachedDoc('users', clone.userId);
+      clone.user = projectIncludedDoc(userData, include.user, true);
     }
   }
 
@@ -155,7 +186,7 @@ export function createFirestoreRepository<T extends { id?: string }>(
       orderBy?: Record<string, 'asc' | 'desc'> | Record<string, 'asc' | 'desc'>[];
       take?: number;
       skip?: number;
-      include?: Record<string, boolean>;
+      include?: Record<string, any>;
       select?: Record<string, boolean>;
     } = {}): Promise<T[]> {
       assertFirestoreConnected();
@@ -218,9 +249,10 @@ export function createFirestoreRepository<T extends { id?: string }>(
         list = list.slice(0, args.take);
       }
 
-      // Relation includes
+      // Relation includes with shared per-query cache (prevents N+1 proxy bursts)
+      const docCache = new Map<string, Promise<any>>();
       const enriched = await Promise.all(
-        list.map((item) => enrichFirestoreDoc(item, collectionName, args.include, args.select))
+        list.map((item) => enrichFirestoreDoc(item, collectionName, args.include, args.select, docCache))
       );
       return enriched as T[];
     },
@@ -228,7 +260,7 @@ export function createFirestoreRepository<T extends { id?: string }>(
     async findFirst(args: {
       where?: Record<string, any>;
       orderBy?: Record<string, 'asc' | 'desc'>;
-      include?: Record<string, boolean>;
+      include?: Record<string, any>;
       select?: Record<string, boolean>;
     } = {}): Promise<T | null> {
       assertFirestoreConnected();

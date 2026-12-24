@@ -67,7 +67,11 @@ async function getEnrichedProducts(includeUnavailable = false): Promise<Storefro
   const list: StorefrontProduct[] = sourceProducts
     .map((p: any) => {
       const linked = fragMap.get(p.fragranceId);
-      const stockMl = linked ? Number(linked.stockMl) || 0 : undefined;
+      const stockMl = linked
+        ? linked.isActive === false
+          ? 0
+          : Math.max(0, Number(linked.stockMl) || 0)
+        : undefined;
       return {
         id: p.id,
         slug: p.slug || slugify(p.name),
@@ -85,12 +89,16 @@ async function getEnrichedProducts(includeUnavailable = false): Promise<Storefro
         liquidColorHex: p.liquidColorHex || '#C47D27',
         capFinish: p.capFinish || 'gold',
         sizes: Array.isArray(p.sizes)
-          ? p.sizes.map((s: any) => ({
-              ml: Number(s.ml),
-              label: s.label || `${Number(s.ml)}ML`,
-              price: Number(s.price),
-              isAvailable: s.isAvailable !== false,
-            }))
+          ? p.sizes.map((s: any) => {
+              const sizeMl = Number(s.ml);
+              return {
+                ml: sizeMl,
+                label: s.label || `${sizeMl}ML`,
+                price: Number(s.price),
+                isAvailable:
+                  s.isAvailable !== false && (stockMl === undefined || stockMl >= sizeMl),
+              };
+            })
           : [],
         isAvailable: p.isAvailable !== false,
         isFeatured: Boolean(p.isFeatured),

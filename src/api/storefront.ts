@@ -61,19 +61,31 @@ export const storefrontApi = {
    * Public SSE stream for live catalog updates, website editor changes, and order status updates.
    */
   subscribePublicEvents: (handlers: {
-    onCatalogUpdated?: (products: StorefrontProduct[]) => void;
+    onCatalogUpdated?: (products?: StorefrontProduct[]) => void;
     onWebsiteUpdated?: (config: WebsiteConfig) => void;
     onInventoryUpdated?: (ids: string[]) => void;
     onOrderStatus?: (evt: { orderNumber: string; status: string; updatedAt: string }) => void;
+    onReconnect?: () => void;
   }): (() => void) => {
     if (typeof EventSource === 'undefined') return () => {};
     const es = new EventSource('/api/storefront/stream');
+    let hasOpenedOnce = false;
+
+    es.onopen = () => {
+      if (hasOpenedOnce) {
+        handlers.onReconnect?.();
+      } else {
+        hasOpenedOnce = true;
+      }
+    };
 
     es.addEventListener('catalog:updated', (e: MessageEvent) => {
       try {
         const data = JSON.parse(e.data);
-        if (Array.isArray(data?.products)) handlers.onCatalogUpdated?.(data.products);
-      } catch {}
+        handlers.onCatalogUpdated?.(Array.isArray(data?.products) ? data.products : undefined);
+      } catch {
+        handlers.onCatalogUpdated?.(undefined);
+      }
     });
 
     es.addEventListener('website:updated', (e: MessageEvent) => {
@@ -86,10 +98,12 @@ export const storefrontApi = {
     es.addEventListener('inventory:updated', (e: MessageEvent) => {
       try {
         const data = JSON.parse(e.data);
-        if (Array.isArray(data?.updatedFragranceIds)) {
-          handlers.onInventoryUpdated?.(data.updatedFragranceIds);
-        }
-      } catch {}
+        handlers.onInventoryUpdated?.(
+          Array.isArray(data?.updatedFragranceIds) ? data.updatedFragranceIds : []
+        );
+      } catch {
+        handlers.onInventoryUpdated?.([]);
+      }
     });
 
     es.addEventListener('order:status', (e: MessageEvent) => {

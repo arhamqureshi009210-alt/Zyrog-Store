@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../db/prisma';
 import { authenticateUser, requireAdmin, recordAuditLog } from '../middleware/auth';
+import { realtimeHub } from '../realtimeHub';
 
 export const purchasesRouter = Router();
 
@@ -139,6 +140,11 @@ purchasesRouter.post('/', authenticateUser, requireAdmin, async (req: Request, r
       notes: `Purchase from ${supplier || 'supplier'} for Rs ${totalCost} recorded by Admin.`,
       ipAddress: req.ip,
     });
+
+    realtimeHub.broadcastPublic('inventory:updated', {
+      updatedFragranceIds: itemType === 'fragrance' ? [itemId] : [],
+    });
+    realtimeHub.broadcastStaff('inventory:updated', { reason: 'purchase_recorded', itemType, itemId });
 
     res.status(201).json({
       success: true,

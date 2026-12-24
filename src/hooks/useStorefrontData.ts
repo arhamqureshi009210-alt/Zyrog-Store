@@ -38,13 +38,21 @@ export function useStorefrontData(onProductsSynced?: (products: StorefrontProduc
 
   useEffect(() => {
     const unsub = storefrontApi.subscribePublicEvents({
-      onCatalogUpdated: (products) => setStoreProducts(products),
+      onCatalogUpdated: (products) => {
+        if (Array.isArray(products)) {
+          setStoreProducts(products);
+          onProductsSynced?.(products);
+        } else {
+          void loadStorefrontCatalog();
+        }
+      },
       onWebsiteUpdated: (cfg) => setWebsiteConfig(cfg),
       onInventoryUpdated: () => void loadStorefrontCatalog(),
       onOrderStatus: (evt) => setLastOrderStatusEvent(evt),
+      onReconnect: () => void loadStorefrontCatalog(),
     });
     return unsub;
-  }, [loadStorefrontCatalog]);
+  }, [loadStorefrontCatalog, onProductsSynced]);
 
   return {
     websiteConfig,

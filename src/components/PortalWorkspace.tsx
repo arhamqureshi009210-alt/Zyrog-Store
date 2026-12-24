@@ -52,6 +52,8 @@ import { ExpenseModal } from './ExpenseModal';
 import { toastService } from '../utils/toast';
 import { offlineManager } from '../utils/offlineManager';
 import { emailService } from '../services/emailService';
+import { backupApi } from '../api/backup';
+import { googleSheetsService, GoogleSheetsConfig } from '../services/googleSheetsService';
 
 const INITIAL_FALLBACK_SETTINGS: BusinessSettings = {
   businessName: 'ZYROG FRAGRANCE',
@@ -330,17 +332,49 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     void loadInitialData();
   }, [loadInitialData]);
 
+  const knownOrderIdsRef = React.useRef<Set<string>>(new Set());
+  const ordersInitializedRef = React.useRef(false);
+  const sheetsConfigRef = React.useRef<GoogleSheetsConfig | null>(null);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    backupApi
+      .getSheetsConfig()
+      .then((cfg) => {
+        sheetsConfigRef.current = cfg && cfg.spreadsheetId ? (cfg as GoogleSheetsConfig) : null;
+      })
+      .catch(() => {});
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (onlineOrders.length > 0 && !ordersInitializedRef.current) {
+      ordersInitializedRef.current = true;
+      for (const o of onlineOrders) {
+        if (o?.id) knownOrderIdsRef.current.add(o.id);
+      }
+    }
+  }, [onlineOrders]);
+
   useEffect(() => {
     if (!isStaffOrAdmin) return;
     const unsubscribe = onlineOrdersApi.subscribeStaffEvents({
       onConnectionChange: (connected) => setIsStaffStreamLive(connected),
       onOrderCreated: (newOrder) => {
+        if (newOrder?.id) {
+          const alreadySeen = knownOrderIdsRef.current.has(newOrder.id);
+          knownOrderIdsRef.current.add(newOrder.id);
+          if (alreadySeen) {
+            setOnlineOrders((prev) => (prev.some((o) => o.id === newOrder.id) ? prev : [newOrder, ...prev]));
+            return;
+          }
+        }
         setOnlineOrders((prev) => (prev.some((o) => o.id === newOrder.id) ? prev : [newOrder, ...prev]));
         playRegisterChime();
         toastService.info(
           'New Online Order',
           `${newOrder.orderNumber} from ${newOrder.customerName} (${settings.currencySymbol} ${Number(newOrder.grandTotal).toLocaleString()})`
         );
+        void googleSheetsService.tryAutoAppendOrder(sheetsConfigRef.current, newOrder);
         void inventoryApi
           .getInventory()
           .then((inv) => {
@@ -355,6 +389,58 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     });
     return unsubscribe;
   }, [isStaffOrAdmin, settings.currencySymbol]);
+
+  useEffect(() => {
+    if (!isStaffOrAdmin || isStaffStreamLive) return;
+    let active = true;
+    const poll = async () => {
+      if (!active || document.hidden) return;
+      try {
+        const fetched = await onlineOrdersApi.listOrders();
+        if (!active || !Array.isArray(fetched)) return;
+
+        if (!ordersInitializedRef.current) {
+          ordersInitializedRef.current = true;
+          for (const o of fetched) {
+            if (o?.id) knownOrderIdsRef.current.add(o.id);
+          }
+          setOnlineOrders(fetched);
+          return;
+        }
+
+        const fresh = fetched.filter((o) => o?.id && !knownOrderIdsRef.current.has(o.id));
+        if (fresh.length > 0) {
+          for (const o of fresh) knownOrderIdsRef.current.add(o.id);
+          setOnlineOrders(fetched);
+          playRegisterChime();
+          const latest = fresh[0];
+          toastService.info(
+            fresh.length === 1 ? 'New Online Order' : `${fresh.length} New Online Orders`,
+            `${latest.orderNumber} from ${latest.customerName} (${settings.currencySymbol} ${Number(latest.grandTotal).toLocaleString()})`
+          );
+          for (const ord of fresh) {
+            void googleSheetsService.tryAutoAppendOrder(sheetsConfigRef.current, ord);
+          }
+          void inventoryApi
+            .getInventory()
+            .then((inv) => {
+              if (Array.isArray(inv.fragrances)) setFragrances(inv.fragrances);
+              if (Array.isArray(inv.bottles)) setBottles(inv.bottles);
+            })
+            .catch(() => {});
+        } else {
+          setOnlineOrders(fetched);
+        }
+      } catch {}
+    };
+    const interval = setInterval(() => {
+      void poll();
+    }, 15000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [isStaffOrAdmin, isStaffStreamLive, settings.currencySymbol]);
 
   const refreshInventoryAndSales = async () => {
     try {
@@ -691,6 +777,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       }
 
       if (navigator.onLine && !isDbDisconnected) {
+        void googleSheetsService.tryAutoAppendSale(sheetsConfigRef.current, finalInvoice);
         await refreshInventoryAndSales();
       }
     } catch (err: any) {
@@ -1134,7 +1221,18 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             mlSizes={mlSizes}
             onSaveSettings={handleSaveSettings}
             onSaveMlSizes={handleSaveMlSizes}
-            onResetAllData={loadInitialData}
+            onSheetsConfigChange={(cfg) => {
+              sheetsConfigRef.current = cfg;
+            }}
+            onResetAllData={async () => {
+              setCart([]);
+              setSelectedCustomer(null);
+              setDiscountAmount(0);
+              knownOrderIdsRef.current.clear();
+              ordersInitializedRef.current = false;
+              await loadInitialData();
+              void onReloadStorefront();
+            }}
           />
         )}
       </main>

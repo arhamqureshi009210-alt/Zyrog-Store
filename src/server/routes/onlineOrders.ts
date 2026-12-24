@@ -532,7 +532,8 @@ onlineOrdersRouter.get(
   optionalAuthenticateUser,
   async (req: Request, res: Response) => {
     try {
-      const orderNumber = sanitizeText(req.params.orderNumber, 40).toUpperCase();
+      const rawOrderNumber = sanitizeText(req.params.orderNumber, 40).toUpperCase();
+      const orderNumber = rawOrderNumber.replace(/\s+/g, '');
       const phoneQuery = sanitizeText(req.query.phone, 40);
 
       const isStaffOrAdmin = req.user?.role === 'ADMIN' || req.user?.role === 'STAFF';
@@ -546,10 +547,14 @@ onlineOrdersRouter.get(
         return res.status(404).json({ success: false, message: 'Order not found.' });
       }
 
+      const shortNumMatch = orderNumber.match(/^(?:WEB-?)?(\d{1,6})$/);
+      const paddedOrderNumber = shortNumMatch ? `WEB-${shortNumMatch[1].padStart(6, '0')}` : orderNumber;
+
       const orders = await prisma.onlineOrder.findMany();
-      const matched = orders.find(
-        (o: any) => String(o.orderNumber || '').toUpperCase().trim() === orderNumber
-      );
+      const matched = orders.find((o: any) => {
+        const stored = String(o.orderNumber || '').toUpperCase().replace(/\s+/g, '');
+        return stored === orderNumber || stored === paddedOrderNumber;
+      });
 
       if (!matched) {
         return res.status(404).json({ success: false, message: 'Order not found.' });
