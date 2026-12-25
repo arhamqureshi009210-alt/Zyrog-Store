@@ -178,19 +178,26 @@ export const ScentFinderWidget: React.FC<ScentFinderWidgetProps> = ({
           return (
             <div
               key={prod.id}
-              className="group rounded-3xl p-4 bg-[#F8FCFB] text-[#101819] border border-[#E8F1EF]/25 flex flex-col justify-between gap-3 shadow-lg"
+              className="group h-full rounded-3xl p-4 bg-[#F8FCFB] text-[#101819] border border-[#E8F1EF]/25 flex flex-col gap-3 shadow-lg"
             >
-              <div className="space-y-3">
+              <div className="space-y-3 flex-1 flex flex-col">
                 <button
                   type="button"
                   onClick={() => onNavigate(`/product/${prod.slug}`)}
-                  className="block w-full aspect-[4/5] rounded-2xl overflow-hidden bg-[#DCE8E5] cursor-pointer"
+                  className="relative block w-full aspect-[4/5] rounded-2xl overflow-hidden bg-[#DCE8E5] cursor-pointer shrink-0"
                   aria-label={`View ${prod.name}`}
                 >
-                  <ProductVisual product={prod} />
+                  <div className={!inStock ? 'w-full h-full opacity-75' : 'w-full h-full'}>
+                    <ProductVisual product={prod} />
+                  </div>
+                  {!inStock && (
+                    <span className="pointer-events-none absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded-lg bg-red-700 text-white text-[11px] font-bold uppercase tracking-wider shadow-md border border-white/25">
+                      Out of Stock
+                    </span>
+                  )}
                 </button>
 
-                <div className="space-y-1">
+                <div className="space-y-1.5 flex-1 flex flex-col">
                   <div className="flex items-center justify-between text-xs font-mono text-[#0E5960] font-semibold">
                     <span>{idx === 0 ? 'Best Match' : `Match #${idx + 1}`}</span>
                     <span>{defaultSize?.label || '30ML'}</span>
@@ -200,16 +207,16 @@ export const ScentFinderWidget: React.FC<ScentFinderWidgetProps> = ({
                     onClick={() => onNavigate(`/product/${prod.slug}`)}
                     className="text-left block w-full cursor-pointer"
                   >
-                    <h3 className="font-serif text-2xl font-semibold text-[#101819]">
+                    <h3 className="font-serif text-lg sm:text-xl leading-tight font-bold text-[#101819] min-h-[2.6em] flex items-start line-clamp-2">
                       {prod.name}
                     </h3>
                   </button>
-                  <p className="text-xs text-[#101819]/75 line-clamp-2">{meta.tagline}</p>
+                  <p className="text-xs text-[#101819]/75 line-clamp-2 min-h-[2.5rem]">{meta.tagline}</p>
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-[#062B2F]/12 space-y-2">
-                <div className="flex items-center justify-between text-sm font-mono font-bold text-[#101819]">
+              <div className="mt-auto pt-2.5 border-t border-[#062B2F]/12 space-y-2">
+                <div className="flex items-center justify-between text-sm font-mono tabular-nums font-bold text-[#101819]">
                   <span>Rs. {(defaultSize?.price || 0).toLocaleString()}</span>
                   <button
                     type="button"

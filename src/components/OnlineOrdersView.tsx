@@ -13,6 +13,9 @@ import {
   Mail,
   Search,
   RotateCcw,
+  ShieldCheck,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { OnlineOrder, OnlineOrderStatus } from '../types/storefront';
 import { BusinessSettings } from '../types/pos';
@@ -89,6 +92,7 @@ export const OnlineOrdersView: React.FC<OnlineOrdersViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<'All' | OnlineOrderStatus>('All');
   const [search, setSearch] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [copiedTidId, setCopiedTidId] = useState<string | null>(null);
 
   const [claims, setClaims] = useState<SaleClaimSummary[]>([]);
   const [claimsLoading, setClaimsLoading] = useState(false);
@@ -128,7 +132,8 @@ export const OnlineOrdersView: React.FC<OnlineOrdersViewProps> = ({
         o.orderNumber.toLowerCase().includes(q) ||
         o.customerName.toLowerCase().includes(q) ||
         o.customerPhone.toLowerCase().includes(q) ||
-        o.city.toLowerCase().includes(q)
+        o.city.toLowerCase().includes(q) ||
+        String(o.transactionId || '').toLowerCase().includes(q)
       );
     });
   }, [orders, statusFilter, search]);
@@ -259,7 +264,7 @@ export const OnlineOrdersView: React.FC<OnlineOrdersViewProps> = ({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search order, name, phone..."
+                placeholder="Search order, name, phone, TID..."
                 className="pl-8 pr-3 py-1.5 text-xs bg-[#19080e] border border-[#ffccd5]/15 text-white placeholder-[#e0a8b4]/50 focus:border-[#ff8fa3] focus:outline-none w-56"
               />
             </div>
@@ -293,7 +298,9 @@ export const OnlineOrdersView: React.FC<OnlineOrdersViewProps> = ({
                           <Clock className="w-3 h-3" />
                           <span>{new Date(order.createdAt).toLocaleString()}</span>
                           <span>·</span>
-                          <span>{order.paymentMethod === 'COD' ? 'COD' : 'Bank'}</span>
+                          <span className={order.paymentMethod === 'BANK_TRANSFER' ? 'text-amber-300 font-semibold' : ''}>
+                            {order.paymentMethod === 'COD' ? 'COD' : 'Easypaisa / Bank'}
+                          </span>
                         </p>
                       </div>
                       <span
@@ -304,6 +311,55 @@ export const OnlineOrdersView: React.FC<OnlineOrdersViewProps> = ({
                         {order.status}
                       </span>
                     </div>
+
+                    {order.paymentMethod === 'BANK_TRANSFER' && (
+                      <div
+                        className={`px-3.5 py-2.5 rounded-lg border-2 flex flex-wrap items-center justify-between gap-2 ${
+                          order.transactionId
+                            ? 'bg-amber-500/15 border-amber-400/80 shadow-[0_0_18px_rgba(245,158,11,0.18)]'
+                            : 'bg-red-950/35 border-red-400/50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">
+                            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {order.transactionId
+                                ? 'Transaction ID Proof (Verify Payment)'
+                                : 'No Transaction ID Proof Submitted'}
+                            </span>
+                          </div>
+                          {order.transactionId && (
+                            <p className="font-mono text-base font-extrabold text-white tracking-wider mt-0.5 break-all">
+                              {order.transactionId}
+                            </p>
+                          )}
+                        </div>
+                        {order.transactionId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(String(order.transactionId));
+                              setCopiedTidId(order.id);
+                              setTimeout(() => setCopiedTidId((prev) => (prev === order.id ? null : prev)), 1800);
+                            }}
+                            className="min-h-[30px] px-2.5 rounded-md bg-amber-400 hover:bg-amber-300 text-[#13060a] text-[11px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                          >
+                            {copiedTidId === order.id ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>Copy TID</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#ffccd5]">
                       <div className="space-y-1">

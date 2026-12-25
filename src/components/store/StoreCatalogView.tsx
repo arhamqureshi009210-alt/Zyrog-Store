@@ -320,7 +320,7 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
         </div>
       </header>
 
-      {/* Large Staggered Cards */}
+      {/* Uniform Product Grid */}
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {[1, 2, 3].map((i) => (
@@ -352,12 +352,9 @@ export const StoreCatalogView: React.FC<StoreCatalogViewProps> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 pb-8 lg:pb-12">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 items-stretch pb-8">
           {filtered.map((product, idx) => (
-            <div
-              key={product.id}
-              className={idx % 3 === 1 ? 'lg:translate-y-8' : ''}
-            >
+            <div key={product.id} className="h-full">
               <SculpturalProductCard
                 product={product}
                 priorityImage={idx < 3}

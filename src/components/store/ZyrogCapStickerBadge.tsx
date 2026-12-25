@@ -151,10 +151,10 @@ export const ZyrogCapStickerBadge: React.FC<{
         y="55"
         textAnchor="middle"
         fill={theme.ink}
-        fontFamily="Bodoni Moda, Georgia, serif"
-        fontSize="14.5"
-        fontWeight="600"
-        letterSpacing="2.4"
+        fontFamily="Montserrat, sans-serif"
+        fontSize="13.5"
+        fontWeight="800"
+        letterSpacing="1.8"
       >
         ZYROG
       </text>

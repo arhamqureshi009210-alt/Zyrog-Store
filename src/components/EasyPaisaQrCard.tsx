@@ -106,7 +106,7 @@ export const EasyPaisaQrCard: React.FC<EasyPaisaQrCardProps> = ({ variant = 'sto
             <span className="tracking-wider">{MERCHANT_TILL_ID}</span>
           </div>
           <p className="text-xs text-[#0E5960]">
-            Send your transfer screenshot on WhatsApp after placing order for instant verification.
+            After paying, copy the Transaction ID (TID) from your receipt and enter it in the proof box below.
           </p>
         </div>
       </div>

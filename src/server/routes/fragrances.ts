@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../../db/prisma';
 import { authenticateUser, requireAdmin, requireStaffOrAdmin, recordAuditLog } from '../middleware/auth';
 import { realtimeHub } from '../realtimeHub';
+import { syncStorefrontStockForFragrances } from '../utils/syncStorefrontStock';
 
 export const fragrancesRouter = Router();
 
@@ -87,6 +88,7 @@ fragrancesRouter.post('/', authenticateUser, requireAdmin, async (req: Request, 
       ipAddress: req.ip,
     });
 
+    await syncStorefrontStockForFragrances([created.id]);
     realtimeHub.broadcastPublic('inventory:updated', { updatedFragranceIds: [created.id] });
     realtimeHub.broadcastStaff('inventory:updated', { reason: 'fragrance_created', id: created.id });
 
@@ -170,6 +172,7 @@ fragrancesRouter.patch('/:id', authenticateUser, requireAdmin, async (req: Reque
       });
     }
 
+    await syncStorefrontStockForFragrances([updated.id]);
     realtimeHub.broadcastPublic('inventory:updated', { updatedFragranceIds: [updated.id] });
     realtimeHub.broadcastStaff('inventory:updated', { reason: 'fragrance_updated', id: updated.id });
 
@@ -215,6 +218,7 @@ fragrancesRouter.patch('/:id/status', authenticateUser, requireAdmin, async (req
       ipAddress: req.ip,
     });
 
+    await syncStorefrontStockForFragrances([updated.id]);
     realtimeHub.broadcastPublic('inventory:updated', { updatedFragranceIds: [updated.id] });
     realtimeHub.broadcastStaff('inventory:updated', { reason: 'fragrance_status_toggled', id: updated.id });
 

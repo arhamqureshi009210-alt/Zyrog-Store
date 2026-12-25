@@ -8,6 +8,7 @@ import {
 } from '../middleware/auth';
 import { createDistributedRateLimiter } from '../middleware/rateLimit';
 import { realtimeHub } from '../realtimeHub';
+import { syncStorefrontStockForFragrances } from '../utils/syncStorefrontStock';
 import { DEFAULT_WEBSITE_CONFIG } from '../../data/officialCatalog';
 import { DEFAULT_LIQUID_STOCK, DEFAULT_ML_MIX_FORMULAS, resolveMixRatios } from '../../data/initialData';
 import { LiquidStockState, MlMixFormula } from '../../types/pos';
@@ -168,6 +169,14 @@ onlineOrdersRouter.post(
 
       const method: 'COD' | 'BANK_TRANSFER' =
         body.paymentMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'COD';
+      const rawTransactionId = sanitizeText(body.transactionId || body.paymentProof || '', 80);
+
+      if (method === 'BANK_TRANSFER' && rawTransactionId.length < 4) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter your Easypaisa / Bank Transaction ID (TID) proof (at least 4 characters).',
+        });
+      }
 
       // Load authoritative website config for shipping fee & optional gift wrapping fee
       let shippingFeeCfg = DEFAULT_WEBSITE_CONFIG.shippingFeePkr;
@@ -393,6 +402,7 @@ onlineOrdersRouter.post(
         postalCode: postalCode || null,
         status: 'Pending' as OnlineOrderStatus,
         paymentMethod: method,
+        transactionId: method === 'BANK_TRANSFER' ? rawTransactionId : null,
         items: preparedItems,
         subtotal,
         discountCode: appliedDiscountRecord ? appliedDiscountRecord.code : null,
@@ -495,17 +505,22 @@ onlineOrdersRouter.post(
         newValue: {
           orderNumber: created.orderNumber,
           grandTotal: created.grandTotal,
+          paymentMethod: method,
+          transactionId: created.transactionId || null,
           discountCode: created.discountCode,
           isGift: created.isGift,
           itemsCount: created.items.length,
         },
-        notes: `Online Order #${created.orderNumber} placed by ${created.customerName} (${method} Rs. ${created.grandTotal}).`,
+        notes: `Online Order #${created.orderNumber} placed by ${created.customerName} (${method}${created.transactionId ? ` · TID: ${created.transactionId}` : ''} Rs. ${created.grandTotal}).`,
         ipAddress: req.ip,
       });
 
+      const updatedFragIds = Array.from(mlDemand.keys());
+      await syncStorefrontStockForFragrances(updatedFragIds);
+
       realtimeHub.broadcastStaff('order:created', { order: created });
       realtimeHub.broadcastPublic('inventory:updated', {
-        updatedFragranceIds: Array.from(mlDemand.keys()),
+        updatedFragranceIds: updatedFragIds,
       });
 
       // Return clean order object without internal mix formula fields
@@ -588,6 +603,7 @@ onlineOrdersRouter.get(
           giftWrapFee: Number(matched.giftWrapFee) || 0,
           shippingFee: matched.shippingFee,
           paymentMethod: matched.paymentMethod,
+          transactionId: matched.transactionId || null,
           itemsCount: matched.items?.length || 0,
           items: (matched.items || []).map((i: any) => ({
             fragranceName: i.fragranceName,
@@ -763,6 +779,7 @@ onlineOrdersRouter.patch(
         }
 
         if (restoredFragIds.length > 0) {
+          await syncStorefrontStockForFragrances(restoredFragIds);
           realtimeHub.broadcastPublic('inventory:updated', { updatedFragranceIds: restoredFragIds });
         }
         inventoryRestored = true;

@@ -93,25 +93,38 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
         id="home-collection"
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-8"
       >
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#0E5960] font-semibold">
-              {config.collectionHeading || 'The House Lineup'}
-            </p>
-            <LineRevealHeading
-              as="h2"
-              lines={['Extracts crafted for', 'lasting presence.']}
-              className="text-3xl sm:text-5xl font-semibold leading-[1.08] text-[#101819]"
-            />
-            {config.collectionSubheading && (
-              <p className="text-base text-[#101819]/75 max-w-xl pt-1">
-                {config.collectionSubheading}
+        <div className="space-y-5">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-2 max-w-2xl">
+              <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#0E5960] font-semibold">
+                {config.collectionHeading || 'The House Lineup'}
               </p>
-            )}
+              <LineRevealHeading
+                as="h2"
+                lines={['Extracts crafted for', 'lasting presence.']}
+                className="text-3xl sm:text-5xl font-bold leading-[1.08] text-[#101819]"
+              />
+              {config.collectionSubheading && (
+                <p className="text-base text-[#101819]/75 max-w-xl pt-1">
+                  {config.collectionSubheading}
+                </p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                onNavigate(lineupFilter === 'all' ? '/shop' : `/shop?filter=${lineupFilter}`)
+              }
+              className="min-h-[44px] px-5 rounded-xl bg-[#F2A63B] hover:bg-[#f5b459] text-[#101819] text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap self-start md:self-auto shrink-0"
+            >
+              <span>View Catalog</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 self-start lg:self-auto">
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#DCE8E5]/75 border border-[#062B2F]/10">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#DCE8E5]/75 border border-[#062B2F]/10 overflow-x-auto no-scrollbar max-w-full">
               {LINEUP_TABS.map((tab) => {
                 const active = lineupFilter === tab.id;
                 return (
@@ -119,7 +132,7 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setLineupFilter(tab.id)}
-                    className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[#062B2F] text-[#E8F1EF]'
                         : 'text-[#101819]/80 hover:bg-white/75'
@@ -131,7 +144,7 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
               })}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => scrollRail(-1)}
@@ -146,16 +159,6 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
                 aria-label="Scroll showcase right"
                 className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#062B2F]/18 hover:border-[#6C5CE7] text-[#062B2F] flex items-center justify-center cursor-pointer transition-colors"
               >
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate(lineupFilter === 'all' ? '/shop' : `/shop?filter=${lineupFilter}`)
-                }
-                className="min-h-[44px] px-5 rounded-xl bg-[#F2A63B] hover:bg-[#f5b459] text-[#101819] text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
-              >
-                <span>View Catalog</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -205,12 +208,12 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
         ) : (
           <div
             ref={railRef}
-            className="flex gap-6 overflow-x-auto snap-x snap-mandatory pb-4 no-scrollbar"
+            className="flex items-stretch gap-6 overflow-x-auto snap-x snap-mandatory pb-4 no-scrollbar"
           >
             {showcaseProducts.map((prod, idx) => (
               <div
                 key={prod.id}
-                className="w-[84vw] sm:w-[340px] lg:w-[360px] shrink-0 snap-start"
+                className="w-[84vw] sm:w-[340px] lg:w-[360px] shrink-0 snap-start flex flex-col"
               >
                 <SculpturalProductCard
                   product={prod}
@@ -253,7 +256,7 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-0 md:divide-x md:divide-[#062B2F]/10">
             {[
               {
                 index: '01',
@@ -276,10 +279,13 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
                   config.aboutHighlightThreeText ||
                   'Dispatched straight from our Lahore counter with verifiable order tracking and 7-day unopened exchange support.',
               },
-            ].map((item) => (
-              <div key={item.index} className="space-y-2.5">
+            ].map((item, idx) => (
+              <div
+                key={item.index}
+                className={`space-y-2.5 ${idx > 0 ? 'md:pl-7' : ''} ${idx < 2 ? 'md:pr-7' : ''}`}
+              >
                 <span className="text-xs font-mono font-semibold text-[#6C5CE7]">{item.index}.</span>
-                <h3 className="font-serif text-2xl font-semibold text-[#101819]">{item.title}</h3>
+                <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#101819]">{item.title}</h3>
                 <p className="text-sm text-[#101819]/75 leading-relaxed">{item.desc}</p>
               </div>
             ))}
@@ -384,10 +390,10 @@ export const StoreHomeView: React.FC<StoreHomeViewProps> = ({
               },
               {
                 Icon: Building2,
-                title: 'Direct Bank Transfer',
+                title: 'Easypaisa / Raast QR',
                 desc:
                   config.bankTransferEnabled !== false
-                    ? 'Pakistani bank account transfer instructions shown cleanly at checkout.'
+                    ? 'Scan the Easypaisa / Raast QR or use bank transfer, then enter your Transaction ID (TID) at checkout.'
                     : 'Pre-paid dispatch supported.',
               },
               {

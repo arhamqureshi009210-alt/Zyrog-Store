@@ -112,6 +112,7 @@ export interface OnlineOrder {
   postalCode?: string | null;
   status: OnlineOrderStatus;
   paymentMethod: 'COD' | 'BANK_TRANSFER';
+  transactionId?: string | null;
   items: OnlineOrderItem[];
   subtotal: number;
   discountCode?: string | null;

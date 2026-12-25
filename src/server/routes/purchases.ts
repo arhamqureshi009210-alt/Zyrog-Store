@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../../db/prisma';
 import { authenticateUser, requireAdmin, recordAuditLog } from '../middleware/auth';
 import { realtimeHub } from '../realtimeHub';
+import { syncStorefrontStockForFragrances } from '../utils/syncStorefrontStock';
 
 export const purchasesRouter = Router();
 
@@ -141,6 +142,9 @@ purchasesRouter.post('/', authenticateUser, requireAdmin, async (req: Request, r
       ipAddress: req.ip,
     });
 
+    if (itemType === 'fragrance') {
+      await syncStorefrontStockForFragrances([itemId]);
+    }
     realtimeHub.broadcastPublic('inventory:updated', {
       updatedFragranceIds: itemType === 'fragrance' ? [itemId] : [],
     });

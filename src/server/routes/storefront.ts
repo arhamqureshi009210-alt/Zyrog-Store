@@ -5,6 +5,7 @@ import { DEFAULT_BUSINESS_SETTINGS } from '../../data/initialData';
 import { StorefrontProduct, WebsiteConfig } from '../../types/storefront';
 import { authenticateUser, requireAdmin, recordAuditLog } from '../middleware/auth';
 import { realtimeHub } from '../realtimeHub';
+import { syncStorefrontStockForFragrances } from '../utils/syncStorefrontStock';
 
 function setNoCacheHeaders(res: Response) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -64,14 +65,26 @@ async function getEnrichedProducts(includeUnavailable = false): Promise<Storefro
       ? rawProducts
       : OFFICIAL_ZYROG_PRODUCTS;
 
+  const staleStockUpdates: Array<{ id: string; stockMl: number }> = [];
+  const nowIso = new Date().toISOString();
+
   const list: StorefrontProduct[] = sourceProducts
     .map((p: any) => {
       const linked = fragMap.get(p.fragranceId);
+      const storedStockMl =
+        typeof p.stockMl === 'number' && Number.isFinite(p.stockMl)
+          ? Math.max(0, p.stockMl)
+          : undefined;
       const stockMl = linked
         ? linked.isActive === false
           ? 0
           : Math.max(0, Number(linked.stockMl) || 0)
-        : undefined;
+        : storedStockMl;
+
+      if (linked && p?.id && storedStockMl !== stockMl) {
+        staleStockUpdates.push({ id: String(p.id), stockMl: stockMl ?? 0 });
+      }
+
       return {
         id: p.id,
         slug: p.slug || slugify(p.name),
@@ -109,6 +122,20 @@ async function getEnrichedProducts(includeUnavailable = false): Promise<Storefro
       };
     })
     .sort((a: StorefrontProduct, b: StorefrontProduct) => a.sortOrder - b.sortOrder);
+
+  // When Admin/Staff reads live fragrances and notices stale public stockMl, sync it so unauthenticated visitors see accurate Out of Stock status too
+  if (staleStockUpdates.length > 0) {
+    void Promise.all(
+      staleStockUpdates.map((u) =>
+        prisma.storefrontProduct
+          .update({
+            where: { id: u.id },
+            data: { stockMl: u.stockMl, updatedAt: nowIso },
+          })
+          .catch(() => {})
+      )
+    );
+  }
 
   return includeUnavailable ? list : list.filter((p) => p.isAvailable);
 }
@@ -390,6 +417,7 @@ storefrontRouter.post('/products', authenticateUser, requireAdmin, async (req: R
     };
 
     const created = await prisma.storefrontProduct.create({ data: productDoc });
+    await syncStorefrontStockForFragrances([fragranceId]);
 
     await recordAuditLog({
       userId: req.user!.id,
@@ -476,6 +504,9 @@ storefrontRouter.patch('/products/:id', authenticateUser, requireAdmin, async (r
     }
 
     const updated = await prisma.storefrontProduct.update({ where: { id }, data: patch });
+    if (updated.fragranceId) {
+      await syncStorefrontStockForFragrances([String(updated.fragranceId)]);
+    }
 
     // Keep linked POS fragrance name/notes synchronized if edited
     if (updated.fragranceId && (patch.name || patch.topNotes || patch.baseNotes)) {

@@ -111,26 +111,13 @@ export const LineRevealHeading: React.FC<LineRevealHeadingProps> = ({
   as = 'h2',
   className = '',
 }) => {
-  const reduced = useReducedMotion();
   const Tag = as;
 
   return (
     <Tag className={`font-serif ${className}`} style={{ textWrap: 'balance' }}>
       {lines.map((line, idx) => (
-        <span key={`${line}-${idx}`} className="block overflow-hidden">
-          <motion.span
-            className="block"
-            initial={reduced ? false : { y: '100%', opacity: 0 }}
-            whileInView={{ y: '0%', opacity: 1 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{
-              duration: reduced ? 0 : 0.6,
-              delay: reduced ? 0 : idx * 0.08,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-          >
-            {line}
-          </motion.span>
+        <span key={`${line}-${idx}`} className="block">
+          {line}
         </span>
       ))}
     </Tag>

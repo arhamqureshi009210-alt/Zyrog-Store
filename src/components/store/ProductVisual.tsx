@@ -143,10 +143,10 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({
             y="214"
             textAnchor="middle"
             fill="#DFC487"
-            fontFamily="Bodoni Moda, Georgia, serif"
-            fontSize="20"
-            fontWeight="600"
-            letterSpacing="2"
+            fontFamily="Montserrat, sans-serif"
+            fontSize="18.5"
+            fontWeight="800"
+            letterSpacing="1.8"
           >
             ZYROG
           </text>

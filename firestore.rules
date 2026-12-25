@@ -51,12 +51,22 @@ service cloud.firestore {
     match /storefrontProducts/{productId} {
       allow list: if true;
       allow get: if isValidId(productId);
-      allow create, update: if isAdmin()
+      allow create: if isAdmin()
         && isValidId(productId)
         && validText(request.resource.data.get('name', ''), 120)
         && validText(request.resource.data.get('slug', ''), 120)
         && validText(request.resource.data.get('description', ''), 2000)
         && request.resource.data.get('sizes', []).size() <= 10;
+      allow update: if isValidId(productId)
+        && (
+          (isAdmin()
+            && validText(request.resource.data.get('name', ''), 120)
+            && validText(request.resource.data.get('slug', ''), 120)
+            && validText(request.resource.data.get('description', ''), 2000)
+            && request.resource.data.get('sizes', []).size() <= 10)
+          || (isStaffOrAdmin()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockMl', 'updatedAt']))
+        );
       allow delete: if isAdmin() && isValidId(productId);
     }
 

@@ -93,7 +93,12 @@ function orderToPrintableInvoice(order: OnlineOrder, settings: BusinessSettings)
     paymentMethod: order.paymentMethod === 'COD' ? 'cash' : 'bank_transfer',
     source: 'online_store',
     status: order.status === 'Cancelled' ? 'cancelled' : 'completed',
-    notes: order.notes || `Payment: ${order.paymentMethod}`,
+    notes: [
+      order.transactionId ? `TID Proof: ${order.transactionId}` : '',
+      order.notes || `Payment: ${order.paymentMethod}`,
+    ]
+      .filter(Boolean)
+      .join(' | '),
     createdAt: order.createdAt,
     items: order.items.map((it) => ({
       id: it.id,

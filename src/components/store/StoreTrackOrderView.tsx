@@ -10,6 +10,9 @@ import {
   AlertCircle,
   MapPin,
   MessageCircle,
+  Copy,
+  Check,
+  CreditCard,
 } from 'lucide-react';
 import { onlineOrdersApi } from '../../api/onlineOrders';
 import { AuthUser } from '../../api/auth';
@@ -46,6 +49,7 @@ export const StoreTrackOrderView: React.FC<StoreTrackOrderViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tracked, setTracked] = useState<any | null>(null);
+  const [copiedTid, setCopiedTid] = useState(false);
 
   const performLookup = useCallback(
     async (num: string, ph?: string) => {
@@ -256,6 +260,59 @@ export const StoreTrackOrderView: React.FC<StoreTrackOrderViewProps> = ({
               </div>
             )}
 
+            {/* Payment Method & Submitted Transaction ID Proof */}
+            {(tracked.paymentMethod || tracked.transactionId) && (
+              <div className="rounded-2xl p-4 bg-[#F5FAF9] border border-[#062B2F]/14 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-white border border-[#062B2F]/12 flex items-center justify-center shrink-0">
+                    <CreditCard className="w-4 h-4 text-[#0E5960]" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-mono uppercase tracking-[0.14em] text-[#0E5960] font-semibold">
+                      Payment Method
+                    </p>
+                    <p className="text-sm font-semibold text-[#101819]">
+                      {tracked.paymentMethod === 'COD'
+                        ? 'Cash on Delivery (COD)'
+                        : 'Easypaisa / Raast QR / Bank Transfer'}
+                    </p>
+                    {tracked.transactionId && (
+                      <p className="text-xs text-[#101819]/80 pt-0.5">
+                        Transaction ID (TID):{' '}
+                        <span className="font-mono font-bold text-[#062B2F] tracking-wide">
+                          {tracked.transactionId}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {tracked.transactionId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(String(tracked.transactionId));
+                      setCopiedTid(true);
+                      window.setTimeout(() => setCopiedTid(false), 1800);
+                    }}
+                    className="min-h-[40px] px-3.5 rounded-xl bg-white hover:bg-[#062B2F] hover:text-[#E8F1EF] border border-[#062B2F]/20 text-[#062B2F] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    {copiedTid ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy TID</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs text-[#101819]/70">
                 Last updated: {new Date(tracked.updatedAt).toLocaleString()}
@@ -263,7 +320,9 @@ export const StoreTrackOrderView: React.FC<StoreTrackOrderViewProps> = ({
               <a
                 href={buildWhatsAppOrderUrl(
                   config?.contactPhone || '+923001234567',
-                  `Assalam-o-Alaikum ZYROG! I am checking status for Order #${tracked.orderNumber}.`
+                  `Assalam-o-Alaikum ZYROG! I am checking status for Order #${tracked.orderNumber}${
+                    tracked.transactionId ? ` (TID: ${tracked.transactionId})` : ''
+                  }.`
                 )}
                 target="_blank"
                 rel="noopener noreferrer"

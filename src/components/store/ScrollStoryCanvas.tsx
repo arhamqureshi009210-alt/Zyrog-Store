@@ -252,19 +252,19 @@ const ScrollStoryCanvasInner: React.FC<ScrollStoryCanvasProps> = ({
       className="relative w-full h-full overflow-hidden bg-[#062B2F] select-none pointer-events-none"
       aria-label={`${product.name || 'INFINITY'} by ZYROG ambient fragrance animation`}
     >
-      {/* Seamless living background video — full-stage on desktop, zoomed-out clear framing on mobile */}
+      {/* Seamless living background video — clean full-bleed framing across mobile, tablet, and desktop */}
       <div
         ref={motionLayerRef}
-        className="absolute inset-0 flex items-start sm:items-center justify-center lg:justify-end pt-14 sm:pt-0 pb-28 sm:pb-0 lg:p-0 will-change-transform origin-center"
+        className="absolute inset-0 flex items-center justify-center lg:justify-end will-change-transform origin-center"
         style={{ transform: 'translate3d(0, 0, 0) scale(1)' }}
       >
         <div
-          className="relative w-full max-w-[1060px] lg:max-w-none lg:w-[88%] xl:w-[84%] aspect-video max-h-[84svh] lg:max-h-none lg:h-full overflow-hidden"
+          className="relative w-full h-full lg:w-[88%] xl:w-[84%] overflow-hidden"
           style={{
             WebkitMaskImage:
-              'radial-gradient(ellipse 92% 90% at 58% 50%, #000 60%, transparent 100%)',
+              'radial-gradient(ellipse 92% 90% at 58% 50%, #000 58%, transparent 100%)',
             maskImage:
-              'radial-gradient(ellipse 92% 90% at 58% 50%, #000 60%, transparent 100%)',
+              'radial-gradient(ellipse 92% 90% at 58% 50%, #000 58%, transparent 100%)',
           }}
         >
           <video
@@ -280,7 +280,7 @@ const ScrollStoryCanvasInner: React.FC<ScrollStoryCanvasProps> = ({
             tabIndex={-1}
             aria-hidden="true"
             style={{ opacity: 0 }}
-            className="w-full h-full object-contain lg:object-cover lg:object-[56%_48%] object-center transition-opacity duration-700 ease-out"
+            className="w-full h-full object-cover object-[56%_46%] transition-opacity duration-700 ease-out"
           />
         </div>
       </div>

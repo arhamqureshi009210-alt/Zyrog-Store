@@ -4,6 +4,7 @@ import { DEFAULT_LIQUID_STOCK, DEFAULT_ML_MIX_FORMULAS } from '../../data/initia
 import { LiquidStockState, MlMixFormula } from '../../types/pos';
 import { authenticateUser, requireAdmin, requireStaffOrAdmin, recordAuditLog } from '../middleware/auth';
 import { realtimeHub } from '../realtimeHub';
+import { syncStorefrontStockForFragrances } from '../utils/syncStorefrontStock';
 
 export const inventoryRouter = Router();
 
@@ -416,6 +417,9 @@ inventoryRouter.post('/adjust', authenticateUser, requireAdmin, async (req: Requ
       ipAddress: req.ip,
     });
 
+    if (itemType === 'fragrance') {
+      await syncStorefrontStockForFragrances([result.transaction.itemId]);
+    }
     realtimeHub.broadcastPublic('inventory:updated', {
       updatedFragranceIds: itemType === 'fragrance' ? [result.transaction.itemId] : [],
     });

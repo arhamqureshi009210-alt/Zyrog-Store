@@ -55,6 +55,12 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
     activeSize.isAvailable &&
     (typeof product.stockMl !== 'number' || product.stockMl >= activeSize.ml);
 
+  const allOutOfStock =
+    !product.isAvailable ||
+    (typeof product.stockMl === 'number' &&
+      product.sizes.every((s) => !s.isAvailable || product.stockMl! < s.ml)) ||
+    product.sizes.every((s) => !s.isAvailable);
+
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!enableTilt || reduced || e.pointerType !== 'mouse') return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -122,6 +128,15 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
         {/* Subtle Scrim & Quick-View Trigger */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#062B2F]/45 via-[#062B2F]/12 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
+        {!inStock && (
+          <>
+            <div className="pointer-events-none absolute inset-0 z-10 bg-[#101819]/12" />
+            <span className="pointer-events-none absolute top-3 left-3 z-20 px-3 py-1 rounded-lg bg-red-700 text-white text-[11px] font-bold uppercase tracking-[0.12em] shadow-md border border-white/25">
+              {allOutOfStock ? 'Out of Stock' : `${activeSize.label} Sold Out`}
+            </span>
+          </>
+        )}
+
         {/* Wishlist & Compare Corner Actions */}
         <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
           {onToggleCompare && (
@@ -171,13 +186,10 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
       <div className="flex-1 flex flex-col pt-4 px-0.5 pb-0.5 gap-3">
         <div className="space-y-1.5">
           {/* Clean Unboxed Typographic Metadata */}
-          <div className="flex items-center justify-between gap-2 text-xs text-[#0E5960]">
+          <div className="flex items-center justify-between gap-2 text-xs text-[#0E5960] min-h-[1.125rem]">
             <span className="font-mono uppercase tracking-[0.12em] font-medium truncate">
               {meta.categoryLabel} · {meta.scentFamily}
             </span>
-            {!inStock && (
-              <span className="text-xs font-semibold text-red-700 shrink-0">Out of Stock</span>
-            )}
           </div>
 
           <button
@@ -185,31 +197,39 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
             onClick={() => onNavigate(`/product/${product.slug}`)}
             className="text-left block w-full cursor-pointer"
           >
-            <h3 className="font-serif text-2xl sm:text-[26px] leading-tight font-semibold text-[#101819] group-hover:text-[#062B2F] transition-colors">
+            <h3 className="font-serif text-xl sm:text-[23px] leading-tight font-bold text-[#101819] group-hover:text-[#062B2F] transition-colors min-h-[2.45em] flex items-start line-clamp-2">
               {product.name}
             </h3>
           </button>
 
-          <p className="text-sm leading-relaxed text-[#101819]/75 line-clamp-2">
+          <p className="text-sm leading-snug text-[#101819]/75 line-clamp-2 min-h-[2.5rem]">
             {product.topNotes.join(' · ')} → {product.baseNotes.slice(0, 2).join(' · ')}
           </p>
         </div>
 
         {/* Size Selector + Tabular Price + Signature PerfumeButton */}
         <div className="mt-auto pt-3.5 border-t border-[#062B2F]/10 space-y-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#E8F1EF]">
               {product.sizes.map((sz) => {
                 const selected = sz.ml === activeSize.ml;
+                const sizeAvail =
+                  product.isAvailable &&
+                  sz.isAvailable &&
+                  (typeof product.stockMl !== 'number' || product.stockMl >= sz.ml);
                 return (
                   <button
                     key={sz.ml}
                     type="button"
                     onClick={() => setSelectedMl(sz.ml)}
-                    className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono tabular-nums cursor-pointer transition-colors ${
+                    className={`min-h-[36px] px-2 rounded-lg text-xs font-mono tabular-nums cursor-pointer transition-colors whitespace-nowrap ${
                       selected
-                        ? 'bg-[#062B2F] text-[#E8F1EF] font-semibold'
-                        : 'text-[#101819]/80 hover:bg-white/80'
+                        ? sizeAvail
+                          ? 'bg-[#062B2F] text-[#E8F1EF] font-semibold'
+                          : 'bg-red-800 text-white font-semibold'
+                        : sizeAvail
+                        ? 'text-[#101819]/80 hover:bg-white/80'
+                        : 'text-red-700/70 line-through hover:bg-white/60'
                     }`}
                   >
                     {sz.label}
@@ -218,9 +238,11 @@ export const SculpturalProductCard: React.FC<SculpturalProductCardProps> = ({
               })}
             </div>
 
-            <div className="text-right">
-              <span className="text-xs text-[#101819]/60 block">{activeSize.label} Extrait</span>
-              <span className="text-base font-mono tabular-nums font-bold text-[#101819]">
+            <div className="text-right ml-auto">
+              <span className="text-xs text-[#101819]/60 block whitespace-nowrap">
+                {activeSize.label} Extrait
+              </span>
+              <span className="text-base font-mono tabular-nums font-bold text-[#101819] whitespace-nowrap">
                 Rs. {activeSize.price.toLocaleString()}
               </span>
             </div>

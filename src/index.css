@@ -17,7 +17,7 @@
 }
 
 @theme {
-  --font-serif: 'Bodoni Moda', Georgia, serif;
+  --font-serif: 'Montserrat', 'Manrope', system-ui, sans-serif;
   --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 

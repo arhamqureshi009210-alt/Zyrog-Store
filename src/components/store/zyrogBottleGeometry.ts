@@ -170,7 +170,7 @@ export function drawCapStickerCanvas(
   ctx.fillStyle = theme.ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `600 ${Math.round(s * 0.145)}px "Bodoni Moda", Georgia, serif`;
+  ctx.font = `800 ${Math.round(s * 0.115)}px "Montserrat", sans-serif`;
   ctx.fillText('Z Y R O G', s * 0.5, s * 0.54);
 
   // Diamond rule

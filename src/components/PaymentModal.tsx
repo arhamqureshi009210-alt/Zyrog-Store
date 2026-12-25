@@ -74,6 +74,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     Boolean(customer?.email && customer.email.includes('@'))
   );
   const [notes, setNotes] = useState('');
+  const [transactionId, setTransactionId] = useState('');
   const connectedGmail = gmailService.getConnectedEmail();
 
   useEffect(() => {
@@ -135,6 +136,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         toastService.warning('Split Payment Error', 'Cash portion exceeds the grand total!');
         return;
       }
+      const splitNotes =
+        splitElecMethod === 'bank_transfer' && transactionId.trim()
+          ? [`TID Proof: ${transactionId.trim()}`, notes.trim()].filter(Boolean).join(' | ')
+          : notes;
       onPaymentSuccess({
         paymentMethod: 'split',
         tenderAmount: grandTotal,
@@ -144,7 +149,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           electronicAmount: splitElectronic,
           electronicMethod: splitElecMethod,
         },
-        notes,
+        notes: splitNotes,
         customerEmail: cleanEmail,
         sendReceiptEmail: shouldSendEmail,
       });
@@ -170,11 +175,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         creditCustomerPhone: customer ? customer.phone : cleanPhone,
       });
     } else {
+      const finalNotes =
+        method === 'bank_transfer' && transactionId.trim()
+          ? [`TID Proof: ${transactionId.trim()}`, notes.trim()].filter(Boolean).join(' | ')
+          : notes;
       onPaymentSuccess({
         paymentMethod: method,
         tenderAmount: grandTotal,
         changeDue: 0,
-        notes,
+        notes: finalNotes,
         customerEmail: cleanEmail,
         sendReceiptEmail: shouldSendEmail,
       });
@@ -486,7 +495,24 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   </select>
                 </div>
               </div>
-              {splitElecMethod === 'bank_transfer' && <EasyPaisaQrCard variant="pos" />}
+              {splitElecMethod === 'bank_transfer' && (
+                <div className="space-y-2.5">
+                  <EasyPaisaQrCard variant="pos" />
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/60 space-y-1.5">
+                    <label className="text-[11px] font-mono font-bold uppercase tracking-wider text-amber-300 block">
+                      Enter: &quot;Transaction ID&quot; Proof
+                    </label>
+                    <input
+                      type="text"
+                      value={transactionId}
+                      onChange={(e) => setTransactionId(e.target.value)}
+                      placeholder="e.g. 2412345678901234 (Easypaisa TID)"
+                      maxLength={80}
+                      className="w-full bg-[#13060a] border border-amber-400/50 focus:border-amber-300 text-white rounded-lg px-3 py-2 outline-none text-xs font-mono font-semibold"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -504,6 +530,19 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           {method === 'bank_transfer' && (
             <div className="space-y-2.5">
               <EasyPaisaQrCard variant="pos" />
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/60 space-y-1.5">
+                <label className="text-[11px] font-mono font-bold uppercase tracking-wider text-amber-300 block">
+                  Enter: &quot;Transaction ID&quot; Proof
+                </label>
+                <input
+                  type="text"
+                  value={transactionId}
+                  onChange={(e) => setTransactionId(e.target.value)}
+                  placeholder="e.g. 2412345678901234 (Easypaisa TID)"
+                  maxLength={80}
+                  className="w-full bg-[#13060a] border border-amber-400/50 focus:border-amber-300 text-white rounded-lg px-3 py-2 outline-none text-xs font-mono font-semibold"
+                />
+              </div>
               <div className="p-3 bg-[#13060a] border border-[#4a1829] rounded-xl text-center space-y-1 text-xs">
                 <p className="text-[11px] text-[#ff8fa3]">
                   Confirm {formatMoney(grandTotal, settings.currencySymbol)} paid to ZYROG STORE (Till # 991895183) before completing invoice.

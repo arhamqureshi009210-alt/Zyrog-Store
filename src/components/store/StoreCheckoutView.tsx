@@ -258,6 +258,7 @@ export const StoreCheckoutView: React.FC<StoreCheckoutViewProps> = ({
     paymentMethod: (config.codEnabled !== false ? 'COD' : 'BANK_TRANSFER') as
       | 'COD'
       | 'BANK_TRANSFER',
+    transactionId: '',
   });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [promoInput, setPromoInput] = useState('');
@@ -395,6 +396,21 @@ export const StoreCheckoutView: React.FC<StoreCheckoutViewProps> = ({
 
           {confirmedOrder.paymentMethod === 'BANK_TRANSFER' && (
             <div className="space-y-3">
+              {confirmedOrder.transactionId && (
+                <div className="rounded-xl p-4 bg-amber-50 border-2 border-[#F2A63B] flex flex-wrap items-center justify-between gap-2 text-left">
+                  <div>
+                    <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#062B2F] font-bold block">
+                      Transaction ID Proof Submitted
+                    </span>
+                    <span className="text-lg font-mono font-bold text-[#101819] tracking-wider break-all">
+                      {confirmedOrder.transactionId}
+                    </span>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#062B2F] text-[#F2A63B] text-[11px] font-mono font-semibold">
+                    Saved for Verification
+                  </span>
+                </div>
+              )}
               <EasyPaisaQrCard variant="store" />
               {config.bankTransferDetails && (
                 <div className="rounded-xl p-4 bg-[#E8F1EF] text-sm">
@@ -466,6 +482,9 @@ export const StoreCheckoutView: React.FC<StoreCheckoutViewProps> = ({
     }
     if (form.shippingAddress.trim().length < 6) errs.shippingAddress = 'Enter your full house and street address.';
     if (form.city.trim().length < 2) errs.city = 'Enter your delivery city.';
+    if (form.paymentMethod === 'BANK_TRANSFER' && form.transactionId.trim().length < 4) {
+      errs.transactionId = 'Please enter your Easypaisa / Bank Transaction ID (TID) proof.';
+    }
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -490,6 +509,7 @@ export const StoreCheckoutView: React.FC<StoreCheckoutViewProps> = ({
         giftMessage: form.isGift ? form.giftMessage.trim() : undefined,
         discountCode: appliedDiscount?.code || undefined,
         paymentMethod: form.paymentMethod,
+        transactionId: form.paymentMethod === 'BANK_TRANSFER' ? form.transactionId.trim() : undefined,
         items: items.map((it) => ({
           productId: it.product.id,
           mlSize: it.ml,
@@ -713,6 +733,35 @@ export const StoreCheckoutView: React.FC<StoreCheckoutViewProps> = ({
             {form.paymentMethod === 'BANK_TRANSFER' && (
               <div className="space-y-3">
                 <EasyPaisaQrCard variant="store" />
+                <div className="rounded-2xl p-4 sm:p-5 bg-amber-50/90 border-2 border-[#F2A63B] space-y-2">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-mono uppercase tracking-[0.14em] text-[#062B2F] font-bold flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-[#062B2F]" />
+                      <span>Enter: &quot;Transaction ID&quot; Proof *</span>
+                    </span>
+                    <input
+                      type="text"
+                      value={form.transactionId}
+                      onChange={(e) => {
+                        setForm({ ...form, transactionId: e.target.value });
+                        if (fieldErrors.transactionId) {
+                          setFieldErrors({ ...fieldErrors, transactionId: '' });
+                        }
+                      }}
+                      placeholder="e.g. 2412345678901234 (Easypaisa TID / Ref #)"
+                      maxLength={80}
+                      className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl text-sm font-mono font-semibold bg-white border ${
+                        fieldErrors.transactionId ? 'border-red-500' : 'border-[#062B2F]/25'
+                      } text-[#101819] placeholder:text-[#101819]/45 placeholder:font-sans placeholder:font-normal focus:border-[#062B2F] focus:outline-none`}
+                    />
+                  </label>
+                  <p className="text-xs text-[#0E5960]">
+                    Paste the Transaction ID (TID) from your Easypaisa, JazzCash, Raast, or bank transfer confirmation screen so our counter team can verify your payment instantly.
+                  </p>
+                  {fieldErrors.transactionId && (
+                    <p className="text-xs font-semibold text-red-600">{fieldErrors.transactionId}</p>
+                  )}
+                </div>
                 {config.bankTransferDetails && (
                   <div className="rounded-xl p-4 text-xs bg-white border border-[#062B2F]/12 whitespace-pre-line">
                     {config.bankTransferDetails}

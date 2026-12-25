@@ -90,8 +90,25 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
             </button>
 
             <div className="md:col-span-5 p-4">
-              <div className="w-full h-full min-h-[260px] md:min-h-[400px] rounded-2xl overflow-hidden bg-[#F5EDE2]">
-                <ProductVisual product={product} priority animateSwing showCapSticker={false} />
+              <div className="relative w-full h-full min-h-[260px] md:min-h-[400px] rounded-2xl overflow-hidden bg-[#F5EDE2]">
+                <div
+                  className={
+                    !product.isAvailable ||
+                    !activeSize.isAvailable ||
+                    (typeof product.stockMl === 'number' && product.stockMl < activeSize.ml)
+                      ? 'w-full h-full opacity-75'
+                      : 'w-full h-full'
+                  }
+                >
+                  <ProductVisual product={product} priority animateSwing showCapSticker={false} />
+                </div>
+                {(!product.isAvailable ||
+                  !activeSize.isAvailable ||
+                  (typeof product.stockMl === 'number' && product.stockMl < activeSize.ml)) && (
+                  <span className="pointer-events-none absolute top-3 left-3 z-20 px-2.5 py-1 rounded-lg bg-red-700 text-white text-[11px] font-bold uppercase tracking-wider shadow-md border border-white/25">
+                    Out of Stock
+                  </span>
+                )}
               </div>
             </div>
 

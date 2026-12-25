@@ -184,7 +184,7 @@ export function createCustomBottleLabelTexture(
     ctx.fillStyle = '#DFC487';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '600 68px "Bodoni Moda", Georgia, serif';
+    ctx.font = '800 66px "Montserrat", sans-serif';
     ctx.fillText('ZYROG', canvas.width / 2, 195);
 
     // Divider with diamond ornament

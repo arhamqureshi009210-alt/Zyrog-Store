@@ -127,7 +127,7 @@ export const StorefrontShell: React.FC<StorefrontShellProps> = ({
               height={32}
               className="w-8 h-8 rounded-lg shadow-xs shrink-0 transition-transform duration-200 group-hover:scale-105"
             />
-            <span className="font-serif text-xl sm:text-2xl font-semibold tracking-[0.2em] text-[#062B2F] uppercase">
+            <span className="font-serif text-xl sm:text-2xl font-extrabold tracking-[0.2em] text-[#062B2F] uppercase">
               {config.brandName || 'ZYROG'}
             </span>
           </button>
@@ -360,7 +360,7 @@ export const StorefrontShell: React.FC<StorefrontShellProps> = ({
                 height={36}
                 className="w-9 h-9 rounded-lg shrink-0"
               />
-              <span className="font-serif text-2xl font-semibold tracking-[0.2em] text-[#E8F1EF] uppercase">
+              <span className="font-serif text-2xl font-extrabold tracking-[0.2em] text-[#E8F1EF] uppercase">
                 {config.brandName || 'ZYROG'}
               </span>
             </div>

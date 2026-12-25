@@ -125,9 +125,9 @@ export default function PerfumeButton({
             y="129"
             textAnchor="middle"
             fill="#062B2F"
-            fontSize="14"
-            fontWeight="700"
-            fontFamily="Bodoni Moda, Georgia, serif"
+            fontSize="12.5"
+            fontWeight="800"
+            fontFamily="Montserrat, sans-serif"
           >
             ZYROG
           </text>

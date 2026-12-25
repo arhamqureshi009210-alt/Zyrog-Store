@@ -6,6 +6,7 @@ import { authenticateUser, requireStaffOrAdmin, recordAuditLog } from '../middle
 import { createDistributedRateLimiter } from '../middleware/rateLimit';
 import { isValidPhone, phonesMatchExact, sanitizeMultilineText, sanitizeText } from '../utils/validation';
 import { realtimeHub } from '../realtimeHub';
+import { syncStorefrontStockForFragrances } from '../utils/syncStorefrontStock';
 
 export const salesRouter = Router();
 
@@ -553,13 +554,16 @@ salesRouter.post('/', authenticateUser, requireStaffOrAdmin, async (req: Request
       })),
     };
 
-    const updatedFragranceIds = Array.from(
-      new Set(
+    const updatedFragranceIds: string[] = Array.from(
+      new Set<string>(
         (saleResult.items || [])
           .map((it: any) => String(it.fragranceId || ''))
           .filter(Boolean)
       )
     );
+    if (updatedFragranceIds.length > 0) {
+      await syncStorefrontStockForFragrances(updatedFragranceIds);
+    }
     realtimeHub.broadcastPublic('inventory:updated', { updatedFragranceIds });
     realtimeHub.broadcastStaff('inventory:updated', {
       reason: 'pos_sale',
